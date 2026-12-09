@@ -60,6 +60,20 @@
         "description": "L’entrée de l’interface audio sur laquelle votre microphone est branché. Choisissez Entrée 2 si l’enregistrement de notes n’entend rien d’un microphone branché sur la deuxième entrée.",
         "input1": "Entrée 1",
         "input2": "Entrée 2"
+      },
+      "screenshots": {
+        "title": "Enregistrer des captures de la réunion",
+        "description": "Pendant l'enregistrement d'une note, enregistre des images de la fenêtre de réunion sur ce Mac. Rien n'est envoyé. La grille des participants est conservée rarement ; un partage d'écran plus souvent, et les images inchangées sont ignorées.",
+        "gallerySparse": "Galerie, milieu de la réunion (secondes)",
+        "gallerySparseDescription": "Fréquence d'enregistrement de la grille après la fenêtre d'ouverture. La valeur par défaut est 5 minutes. Minimum 2 secondes.",
+        "edgeWindow": "Fenêtre de début et de fin de la galerie (secondes)",
+        "edgeWindowDescription": "La grille est enregistrée plus souvent pendant cette durée au début. La même durée en fin de réunion est écrite à l'arrêt. La valeur par défaut est 5 minutes.",
+        "galleryDense": "Intervalle de début et de fin de la galerie (secondes)",
+        "galleryDenseDescription": "Fréquence d'enregistrement pendant la fenêtre d'ouverture et dans le tampon de fin. La valeur par défaut est 30 secondes.",
+        "screenshare": "Intervalle de partage d'écran (secondes)",
+        "screenshareDescription": "Fréquence de vérification d'un partage d'écran. Les images inchangées sont ignorées ; un vrai changement est enregistré. La valeur par défaut est 5 secondes.",
+        "fallback": "Utiliser l'écran principal si aucune fenêtre de réunion n'est trouvée",
+        "fallbackDescription": "Si désactivé, une capture est ignorée jusqu'à ce que Teams, Zoom, Google Meet ou Webex ait une fenêtre."
       }
     }
   },

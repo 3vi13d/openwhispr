@@ -60,6 +60,20 @@
         "description": "L’ingresso dell’interfaccia audio a cui è collegato il microfono. Scegli Ingresso 2 se Registrazione note non sente nulla da un microfono sul secondo ingresso.",
         "input1": "Ingresso 1",
         "input2": "Ingresso 2"
+      },
+      "screenshots": {
+        "title": "Salva screenshot della riunione",
+        "description": "Mentre una nota è in registrazione, salva immagini della finestra della riunione su questo Mac. Non viene caricato nulla. La griglia dei partecipanti è salvata di rado; una schermata condivisa più spesso, e i fotogrammi invariati vengono saltati.",
+        "gallerySparse": "Galleria, metà della riunione (secondi)",
+        "gallerySparseDescription": "Quanto spesso salvare la griglia dopo la finestra iniziale. Il valore predefinito è 5 minuti. Minimo 2 secondi.",
+        "edgeWindow": "Finestra iniziale e finale della galleria (secondi)",
+        "edgeWindowDescription": "Per questo tempo all'inizio la griglia viene salvata con l'intervallo più breve. La stessa durata finale viene scritta allo stop. Il valore predefinito è 5 minuti.",
+        "galleryDense": "Intervallo iniziale e finale della galleria (secondi)",
+        "galleryDenseDescription": "Quanto spesso salvare durante la finestra iniziale e nel buffer finale. Il valore predefinito è 30 secondi.",
+        "screenshare": "Intervallo della schermata condivisa (secondi)",
+        "screenshareDescription": "Quanto spesso controllare una schermata condivisa. I fotogrammi invariati vengono saltati; un cambiamento reale viene salvato. Il valore predefinito è 5 secondi.",
+        "fallback": "Usa lo schermo principale se non c'è una finestra della riunione",
+        "fallbackDescription": "Se disattivato, una cattura viene saltata finché Teams, Zoom, Google Meet o Webex non ha una finestra."
       }
     }
   },

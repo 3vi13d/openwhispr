@@ -39,6 +39,14 @@ import {
 } from "../helpers/reasoningRouting";
 import { findStaleLocalModelKeys } from "../helpers/localModelSelections";
 import {
+  clampEdgeWindowSec,
+  clampIntervalSec,
+  DEFAULT_EDGE_WINDOW_SEC,
+  DEFAULT_GALLERY_DENSE_SEC,
+  DEFAULT_GALLERY_SPARSE_SEC,
+  DEFAULT_SCREENSHARE_SEC,
+} from "../helpers/meetingScreenshotPlan";
+import {
   INFERENCE_SCOPES,
   type InferenceScope,
   type InferenceScopeDefinition,
@@ -605,6 +613,8 @@ const BOOLEAN_SETTINGS = new Set([
   "noteRecordingSileroEnabled",
   "meetingSileroEnabled",
   "meetingAecEnabled",
+  "meetingScreenshotsEnabled",
+  "meetingScreenshotFallbackToDisplay",
   "meetingMicChannelHintDismissed",
   "isSignedIn",
   "autoPasteEnabled",
@@ -638,6 +648,10 @@ const ARRAY_SETTINGS = new Set([
 const NUMERIC_SETTINGS = new Set([
   "micWarmHoldSeconds",
   "meetingMicChannel",
+  "meetingScreenshotGallerySparseSec",
+  "meetingScreenshotEdgeWindowSec",
+  "meetingScreenshotGalleryDenseSec",
+  "meetingScreenshotScreenshareSec",
   "audioRetentionDays",
   "transcriptRetentionDays",
   "whisperVadThreshold",
@@ -1256,6 +1270,12 @@ export interface SettingsState
   noteRecordingSileroEnabled: boolean;
   meetingSileroEnabled: boolean;
   meetingAecEnabled: boolean;
+  meetingScreenshotsEnabled: boolean;
+  meetingScreenshotFallbackToDisplay: boolean;
+  meetingScreenshotGallerySparseSec: number;
+  meetingScreenshotEdgeWindowSec: number;
+  meetingScreenshotGalleryDenseSec: number;
+  meetingScreenshotScreenshareSec: number;
   meetingMicChannel: MeetingMicChannel;
   meetingMicChannelHintDismissed: boolean;
   whisperVadThreshold: number;
@@ -1609,6 +1629,12 @@ export interface SettingsState
   setNoteRecordingSileroEnabled: (value: boolean) => void;
   setMeetingSileroEnabled: (value: boolean) => void;
   setMeetingAecEnabled: (value: boolean) => void;
+  setMeetingScreenshotsEnabled: (value: boolean) => void;
+  setMeetingScreenshotFallbackToDisplay: (value: boolean) => void;
+  setMeetingScreenshotGallerySparseSec: (value: number) => void;
+  setMeetingScreenshotEdgeWindowSec: (value: number) => void;
+  setMeetingScreenshotGalleryDenseSec: (value: number) => void;
+  setMeetingScreenshotScreenshareSec: (value: number) => void;
   setMeetingMicChannel: (value: MeetingMicChannel) => void;
   setMeetingMicChannelHintDismissed: (value: boolean) => void;
   setWhisperVadThreshold: (value: number) => void;
@@ -1690,6 +1716,32 @@ function createBooleanSetter(key: string) {
   return (value: boolean) => {
     if (isBrowser) localStorage.setItem(key, String(value));
     useSettingsStore.setState({ [key]: value });
+  };
+}
+
+function publishMeetingScreenshotSettings() {
+  if (!isBrowser) return;
+  const current = useSettingsStore.getState();
+  void window.electronAPI?.setMeetingScreenshotSettings?.({
+    enabled: current.meetingScreenshotsEnabled,
+    fallbackToDisplay: current.meetingScreenshotFallbackToDisplay,
+    gallerySparseSec: current.meetingScreenshotGallerySparseSec,
+    edgeWindowSec: current.meetingScreenshotEdgeWindowSec,
+    galleryDenseSec: current.meetingScreenshotGalleryDenseSec,
+    screenshareSec: current.meetingScreenshotScreenshareSec,
+  });
+}
+
+function createScreenshotIntervalSetter(
+  key: string,
+  fallback: number,
+  clamp: (value: number, fallback: number) => number
+) {
+  return (value: number) => {
+    const sec = clamp(value, fallback);
+    if (isBrowser) localStorage.setItem(key, String(sec));
+    useSettingsStore.setState({ [key]: sec });
+    publishMeetingScreenshotSettings();
   };
 }
 
@@ -2099,6 +2151,25 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   // Acoustic echo cancellation for meetings is opt-in: on headsets there's no
   // echo to cancel and it can suppress the mic entirely. See ipcHandlers AEC gate.
   meetingAecEnabled: readBoolean("meetingAecEnabled", false),
+  // Meeting screenshots stay on this Mac. Off until the user opts in.
+  meetingScreenshotsEnabled: readBoolean("meetingScreenshotsEnabled", false),
+  meetingScreenshotFallbackToDisplay: readBoolean("meetingScreenshotFallbackToDisplay", true),
+  meetingScreenshotGallerySparseSec: clampIntervalSec(
+    readNumber("meetingScreenshotGallerySparseSec", DEFAULT_GALLERY_SPARSE_SEC),
+    DEFAULT_GALLERY_SPARSE_SEC
+  ),
+  meetingScreenshotEdgeWindowSec: clampEdgeWindowSec(
+    readNumber("meetingScreenshotEdgeWindowSec", DEFAULT_EDGE_WINDOW_SEC),
+    DEFAULT_EDGE_WINDOW_SEC
+  ),
+  meetingScreenshotGalleryDenseSec: clampIntervalSec(
+    readNumber("meetingScreenshotGalleryDenseSec", DEFAULT_GALLERY_DENSE_SEC),
+    DEFAULT_GALLERY_DENSE_SEC
+  ),
+  meetingScreenshotScreenshareSec: clampIntervalSec(
+    readNumber("meetingScreenshotScreenshareSec", DEFAULT_SCREENSHARE_SEC),
+    DEFAULT_SCREENSHARE_SEC
+  ),
   // Input 1 unless the user picked Input 2 (a stereo interface with the mic on
   // its second input, #2893). The recording only ever suggests the switch.
   meetingMicChannel: snapMeetingMicChannel(readNumber("meetingMicChannel", 0)),
@@ -2982,6 +3053,36 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     }
   },
   setMeetingAecEnabled: createBooleanSetter("meetingAecEnabled"),
+  setMeetingScreenshotsEnabled: (value: boolean) => {
+    if (isBrowser) localStorage.setItem("meetingScreenshotsEnabled", String(value));
+    useSettingsStore.setState({ meetingScreenshotsEnabled: value });
+    publishMeetingScreenshotSettings();
+  },
+  setMeetingScreenshotFallbackToDisplay: (value: boolean) => {
+    if (isBrowser) localStorage.setItem("meetingScreenshotFallbackToDisplay", String(value));
+    useSettingsStore.setState({ meetingScreenshotFallbackToDisplay: value });
+    publishMeetingScreenshotSettings();
+  },
+  setMeetingScreenshotGallerySparseSec: createScreenshotIntervalSetter(
+    "meetingScreenshotGallerySparseSec",
+    DEFAULT_GALLERY_SPARSE_SEC,
+    clampIntervalSec
+  ),
+  setMeetingScreenshotEdgeWindowSec: createScreenshotIntervalSetter(
+    "meetingScreenshotEdgeWindowSec",
+    DEFAULT_EDGE_WINDOW_SEC,
+    clampEdgeWindowSec
+  ),
+  setMeetingScreenshotGalleryDenseSec: createScreenshotIntervalSetter(
+    "meetingScreenshotGalleryDenseSec",
+    DEFAULT_GALLERY_DENSE_SEC,
+    clampIntervalSec
+  ),
+  setMeetingScreenshotScreenshareSec: createScreenshotIntervalSetter(
+    "meetingScreenshotScreenshareSec",
+    DEFAULT_SCREENSHARE_SEC,
+    clampIntervalSec
+  ),
   setMeetingMicChannel: (value: MeetingMicChannel) => {
     const next = snapMeetingMicChannel(value);
     if (isBrowser) localStorage.setItem("meetingMicChannel", String(next));
@@ -4903,6 +5004,16 @@ export async function initializeSettings(): Promise<void> {
     } catch (err) {
       logger.warn(
         "Failed to sync speaker diarization preference on startup",
+        { error: (err as Error).message },
+        "settings"
+      );
+    }
+
+    try {
+      publishMeetingScreenshotSettings();
+    } catch (err) {
+      logger.warn(
+        "Failed to sync meeting screenshot settings on startup",
         { error: (err as Error).message },
         "settings"
       );

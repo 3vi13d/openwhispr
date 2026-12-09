@@ -93,6 +93,63 @@ The list of models the desktop app offers lives in [`model-registry`](model-regi
 
 The commands above run the desktop application, which remains at the repository root. The Expo mobile application lives in [`openwhispr-mobile`](openwhispr-mobile/) with its own dependencies, lockfile, build configuration, and release process. See the [mobile README](openwhispr-mobile/README.md) for its setup instructions.
 
+## Meeting screenshots (this fork)
+
+While a meeting note is recording, this fork can save pictures of the meeting window on the Mac so a later read of the notes database can see what was on screen (a shared screen, a pasted chat, a console). It is off until you turn it on under **Settings → Speech to Text → Note Recording → Save meeting screenshots**. Nothing is uploaded, and cloud sync does not include the files or the rows.
+
+The capture follows the picture:
+
+- **Gallery** (attendee tiles): every 30 seconds for the first 5 minutes, then every 5 minutes, and also when the grid changes enough that someone likely joined or left. The last 5 minutes of those 30-second frames are held in memory and written when recording stops. A later frame that is nearly the same replaces the buffered one.
+- **Screenshare** (a shared terminal, document, slides, or browser): checked every 5 seconds. Unchanged frames are skipped. A real change, such as a new slide or a scrolled terminal, is saved.
+- The mode switches only after two samples agree, so it does not flicker. Each saved row records `gallery` or `screenshare`.
+- Those intervals, and the 5-minute opening and ending window, are editable. The minimum is 2 seconds.
+- Only the meeting window is captured (Teams, Zoom, Google Meet in a browser, Webex), preferring a window whose title says a screen is being shared. If none is found, the main display is used unless you turn that fallback off. Windows and Linux do nothing.
+
+Files land in the app's existing data folder, next to the notes database:
+
+```text
+~/Library/Application Support/open-whispr/meeting-screenshots/<note id>/<timestamp>.jpg
+```
+
+The timestamp is UTC ISO 8601 with colons replaced by hyphens, for example `2026-12-09T21-54-01.123Z.jpg`. Rows are in the same database as the notes, `~/Library/Application Support/open-whispr/transcriptions.db`, table `meeting_screenshots`:
+
+| column         | meaning                                                                  |
+| -------------- | ------------------------------------------------------------------------ |
+| `note_id`      | the note that was recording                                              |
+| `timestamp_ms` | Unix epoch milliseconds, the same clock as transcript segment timestamps |
+| `file_path`    | absolute path of the JPEG                                                |
+| `window_title` | title of the window that was captured                                    |
+| `capture_mode` | `gallery` or `screenshare`                                               |
+
+Deleting a note removes its screenshot rows and files. If Screen Recording is not granted, captures are skipped and the recording continues. macOS applies a Screen Recording grant on the next launch; the app already asks for Screen & System Audio Recording.
+
+### Build and install on an Apple Silicon Mac
+
+An unsigned local build is enough. You need Node.js 24 (`.nvmrc`) and the Xcode command line tools, which compile the small window-list helper.
+
+```bash
+nvm use
+npm install
+CSC_IDENTITY_AUTO_DISCOVERY=false npm run build:mac -- --arm64
+```
+
+`npm run build:mac` runs the Mac prebuild (native helpers included) and then packages the app. `--arm64` selects Apple Silicon. The app is written to `dist/mac-arm64/OpenWhispr.app`.
+
+Quit OpenWhispr first. The fork uses the same data folder as the installed app, so notes, transcriptions, and models stay in `~/Library/Application Support/open-whispr`. Do not delete that folder.
+
+Replace `/Applications/OpenWhispr.app`:
+
+```bash
+osascript -e 'quit app "OpenWhispr"'
+rm -rf /Applications/OpenWhispr.app
+cp -R dist/mac-arm64/OpenWhispr.app /Applications/
+xattr -dr com.apple.quarantine /Applications/OpenWhispr.app
+```
+
+The first launch of an unsigned build may be blocked as from an unidentified developer. Right-click the app and choose Open once, after the `xattr` command above.
+
+To run the build beside the installed app instead of replacing it, open `dist/mac-arm64/OpenWhispr.app` directly. Quit the copy in `/Applications` first: both share one instance lock and the same data folder. A binary at a new path may need Screen Recording granted again. `npm run dev` runs the unpackaged app and compiles the window helper as part of that.
+
 ## Documentation
 
 Visit **[docs.openwhispr.com](https://docs.openwhispr.com)** for:

@@ -60,6 +60,20 @@
         "description": "A entrada da interface de áudio onde seu microfone está conectado. Escolha Entrada 2 se a Gravação de notas não ouvir nada de um microfone na segunda entrada.",
         "input1": "Entrada 1",
         "input2": "Entrada 2"
+      },
+      "screenshots": {
+        "title": "Guardar capturas da reunião",
+        "description": "Enquanto uma nota está a gravar, guarda imagens da janela da reunião neste Mac. Nada é enviado. A grelha de participantes é guardada com pouca frequência; um ecrã partilhado mais vezes, e os fotogramas iguais são ignorados.",
+        "gallerySparse": "Galeria, meio da reunião (segundos)",
+        "gallerySparseDescription": "De quanto em quanto tempo guardar a grelha depois da janela inicial. A predefinição é 5 minutos. Mínimo 2 segundos.",
+        "edgeWindow": "Janela inicial e final da galeria (segundos)",
+        "edgeWindowDescription": "Durante este tempo no início a grelha é guardada no intervalo mais curto. A mesma duração do fim é escrita ao parar. A predefinição é 5 minutos.",
+        "galleryDense": "Intervalo inicial e final da galeria (segundos)",
+        "galleryDenseDescription": "De quanto em quanto tempo guardar durante a janela inicial e no buffer final. A predefinição é 30 segundos.",
+        "screenshare": "Intervalo do ecrã partilhado (segundos)",
+        "screenshareDescription": "De quanto em quanto tempo verificar um ecrã partilhado. Fotogramas iguais são ignorados; uma mudança real é guardada. A predefinição é 5 segundos.",
+        "fallback": "Usar o ecrã principal se não houver janela da reunião",
+        "fallbackDescription": "Se desligado, uma captura é ignorada até o Teams, Zoom, Google Meet ou Webex ter uma janela."
       }
     }
   },

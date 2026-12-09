@@ -60,6 +60,20 @@
         "description": "麥克風在音訊介面上插入的輸入孔。如果筆記錄音聽不到接在第二個輸入孔的麥克風，請選擇輸入 2。",
         "input1": "輸入 1",
         "input2": "輸入 2"
+      },
+      "screenshots": {
+        "title": "儲存會議截圖",
+        "description": "筆記錄音期間，把會議視窗的畫面存在這台 Mac 上。不會上傳。與會者宮格存得較疏，分享畫面存得較密，沒有變化的畫面會略過。",
+        "gallerySparse": "宮格檢視，會議中段（秒）",
+        "gallerySparseDescription": "開場時段之後，多久儲存一次與會者宮格。預設 5 分鐘。最少 2 秒。",
+        "edgeWindow": "宮格檢視的開頭與結尾長度（秒）",
+        "edgeWindowDescription": "開始後的這段時間用較短間隔儲存宮格。結束前同樣長的一段會在錄音停止時寫入。預設 5 分鐘。",
+        "galleryDense": "宮格檢視開頭與結尾的間隔（秒）",
+        "galleryDenseDescription": "開場時段和結尾緩衝裡多久儲存一次。預設 30 秒。",
+        "screenshare": "分享畫面間隔（秒）",
+        "screenshareDescription": "多久檢查一次分享畫面。沒有變化的畫面會略過，內容真正變化時會儲存。預設 5 秒。",
+        "fallback": "找不到會議視窗時使用主顯示器",
+        "fallbackDescription": "關閉後，在 Teams、Zoom、Google Meet 或 Webex 出現視窗之前會略過截圖。"
       }
     }
   },

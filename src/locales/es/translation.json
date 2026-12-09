@@ -60,6 +60,20 @@
         "description": "La entrada de la interfaz de audio a la que está conectado tu micrófono. Elige Entrada 2 si la grabación de notas no oye nada de un micrófono conectado a la segunda entrada.",
         "input1": "Entrada 1",
         "input2": "Entrada 2"
+      },
+      "screenshots": {
+        "title": "Guardar capturas de la reunión",
+        "description": "Mientras se graba una nota, guarda imágenes de la ventana de la reunión en este Mac. No se sube nada. La cuadrícula de asistentes se guarda con poca frecuencia; una pantalla compartida, más a menudo, y se omiten los fotogramas sin cambios.",
+        "gallerySparse": "Galería, mitad de la reunión (segundos)",
+        "gallerySparseDescription": "Cada cuánto guardar la cuadrícula de asistentes después de la ventana inicial. El valor predeterminado es 5 minutos. Mínimo 2 segundos.",
+        "edgeWindow": "Ventana inicial y final de la galería (segundos)",
+        "edgeWindowDescription": "Durante este tiempo al inicio se guarda la cuadrícula con el intervalo más corto. La misma duración del final se escribe al detener la grabación. El valor predeterminado es 5 minutos.",
+        "galleryDense": "Intervalo inicial y final de la galería (segundos)",
+        "galleryDenseDescription": "Cada cuánto guardar durante la ventana inicial y en el búfer final. El valor predeterminado es 30 segundos.",
+        "screenshare": "Intervalo de pantalla compartida (segundos)",
+        "screenshareDescription": "Cada cuánto comprobar una pantalla compartida. Se omiten los fotogramas sin cambios; un cambio real se guarda. El valor predeterminado es 5 segundos.",
+        "fallback": "Usar la pantalla principal si no hay ventana de la reunión",
+        "fallbackDescription": "Si está desactivado, se omite la captura hasta que Teams, Zoom, Google Meet o Webex tenga una ventana."
       }
     }
   },

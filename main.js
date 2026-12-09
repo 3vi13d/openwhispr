@@ -2606,6 +2606,7 @@ if (gotSingleInstanceLock) {
       // The windows haven't closed yet, so a live meeting still ends as app-quit;
       // a stop the exit cuts short is written from its marker at the next launch.
       ipcHandlers?.stopMeetingStartsForQuit?.();
+      void ipcHandlers?.stopMeetingScreenshotsForQuit?.();
       meetingAuditLog?.closeOpenSession();
       performSyncTeardown();
       sidecarRegistry.shutdownAll().catch(() => {});
@@ -2620,11 +2621,13 @@ if (gotSingleInstanceLock) {
       Promise.race([
         (() => {
           const stopStarts = ipcHandlers?.stopMeetingStartsForQuit?.();
+          const stopShots = () => ipcHandlers?.stopMeetingScreenshotsForQuit?.();
           return stopStarts
             ? Promise.resolve(stopStarts)
                 .catch(() => {})
                 .then(() => meetingAuditLog?.closeOpenSession?.())
-            : meetingAuditLog?.closeOpenSession?.();
+                .then(() => stopShots())
+            : Promise.resolve(meetingAuditLog?.closeOpenSession?.()).then(() => stopShots());
         })(),
         new Promise((resolve) => setTimeout(resolve, 1500)),
       ]),

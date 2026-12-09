@@ -16,6 +16,7 @@ const fs = require("fs");
 const { randomUUID } = require("crypto");
 const { isDeepStrictEqual } = require("util");
 const noteUndo = require("./noteUndo");
+const screenshotStore = require("./meetingScreenshotStore");
 const debugLogger = require("./debugLogger");
 const { buildNoteSearchQuery } = require("./noteSearch");
 const { normalizeStoredSpeakerCount } = require("./speakerCount");
@@ -1404,6 +1405,9 @@ class DatabaseManager {
       this._registerKeyFolding();
       this.db.function("mobile_google_event_id", { deterministic: true }, mobileGoogleEventId);
       this.db.pragma("journal_mode = WAL");
+      // Local meeting screenshots. Created before any note delete so cleanup
+      // during later migrations can see the table. Not part of cloud sync.
+      screenshotStore.ensureMeetingScreenshotSchema(this.db);
 
       this.db.exec(`
         CREATE TABLE IF NOT EXISTS transcriptions (
@@ -6788,6 +6792,7 @@ class DatabaseManager {
       }
 
       if (deletedNoteIds.length > 0) {
+        this._purgeMeetingScreenshotFiles(deletedNoteIds);
         this.db
           .prepare(`DELETE FROM speaker_mappings WHERE note_id IN (${notePlaceholders})`)
           .run(...deletedNoteIds);
@@ -8699,9 +8704,31 @@ class DatabaseManager {
     }
   }
 
+  // Screenshots stay on this device. Removing a note removes the rows and the
+  // files; a failure here must not block the note delete.
+  _purgeMeetingScreenshotFiles(noteIds) {
+    try {
+      screenshotStore.unlinkScreenshotFiles(
+        screenshotStore.deleteMeetingScreenshotsByNoteIds(this.db, noteIds)
+      );
+    } catch (error) {
+      debugLogger.warn("Meeting screenshot cleanup failed", { error: error.message }, "database");
+    }
+  }
+
+  insertMeetingScreenshot(row) {
+    if (!this.db) throw new Error("Database not initialized");
+    return screenshotStore.insertMeetingScreenshot(this.db, row);
+  }
+
   // Speaker rows cascade on note delete (ON DELETE CASCADE), but callers that
   // only tombstone notes still need the explicit cleanup.
   _deleteSpeakerRowsForNotes(noteIdSubquery, param) {
+    const ids = this.db
+      .prepare(noteIdSubquery)
+      .all(param)
+      .map((row) => row.id);
+    this._purgeMeetingScreenshotFiles(ids);
     this.db.prepare(`DELETE FROM speaker_mappings WHERE note_id IN (${noteIdSubquery})`).run(param);
     this.db
       .prepare(`DELETE FROM note_speaker_embeddings WHERE note_id IN (${noteIdSubquery})`)

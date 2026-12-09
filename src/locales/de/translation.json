@@ -60,6 +60,20 @@
         "description": "Der Eingang des Audio-Interfaces, an dem Ihr Mikrofon angeschlossen ist. Wählen Sie Eingang 2, wenn die Notizaufnahme von einem Mikrofon am zweiten Eingang nichts hört.",
         "input1": "Eingang 1",
         "input2": "Eingang 2"
+      },
+      "screenshots": {
+        "title": "Screenshots der Besprechung speichern",
+        "description": "Während eine Notiz aufnimmt, werden Bilder des Besprechungsfensters auf diesem Mac gespeichert. Nichts wird hochgeladen. Die Teilnehmerübersicht wird selten gespeichert, ein geteilter Bildschirm häufiger, und unveränderte Bilder werden übersprungen.",
+        "gallerySparse": "Galerie, Mitte der Besprechung (Sekunden)",
+        "gallerySparseDescription": "Wie oft die Teilnehmerübersicht nach dem Anfangsfenster gespeichert wird. Standard sind 5 Minuten. Mindestens 2 Sekunden.",
+        "edgeWindow": "Anfangs- und Endfenster der Galerie (Sekunden)",
+        "edgeWindowDescription": "So lange wird das Raster am Anfang im kürzeren Abstand gespeichert. Dieselbe Dauer vom Ende wird beim Stoppen geschrieben. Standard sind 5 Minuten.",
+        "galleryDense": "Intervall für Anfang und Ende der Galerie (Sekunden)",
+        "galleryDenseDescription": "Wie oft während des Anfangsfensters und im Endpuffer gespeichert wird. Standard sind 30 Sekunden.",
+        "screenshare": "Intervall für den geteilten Bildschirm (Sekunden)",
+        "screenshareDescription": "Wie oft ein geteilter Bildschirm geprüft wird. Unveränderte Bilder werden übersprungen; eine echte Änderung wird gespeichert. Standard sind 5 Sekunden.",
+        "fallback": "Hauptbildschirm verwenden, wenn kein Besprechungsfenster gefunden wird",
+        "fallbackDescription": "Wenn aus, wird ein Bild übersprungen, bis Teams, Zoom, Google Meet oder Webex ein Fenster hat."
       }
     }
   },

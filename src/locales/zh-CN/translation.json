@@ -60,6 +60,20 @@
         "description": "麦克风在音频接口上插入的输入口。如果笔记录音听不到接在第二个输入口的麦克风，请选择输入 2。",
         "input1": "输入 1",
         "input2": "输入 2"
+      },
+      "screenshots": {
+        "title": "保存会议截图",
+        "description": "笔记录音期间，把会议窗口的画面保存在这台 Mac 上。不会上传。参会人宫格保存得较疏，共享屏幕保存得较密，没有变化的画面会跳过。",
+        "gallerySparse": "宫格视图，会议中段（秒）",
+        "gallerySparseDescription": "开场窗口之后，多久保存一次参会人宫格。默认 5 分钟。最少 2 秒。",
+        "edgeWindow": "宫格视图的开头和结尾时长（秒）",
+        "edgeWindowDescription": "开始后的这段时间用较短间隔保存宫格。结束前同样长的一段会在录音停止时写入。默认 5 分钟。",
+        "galleryDense": "宫格视图开头和结尾的间隔（秒）",
+        "galleryDenseDescription": "开场窗口和结尾缓冲里多久保存一次。默认 30 秒。",
+        "screenshare": "共享屏幕间隔（秒）",
+        "screenshareDescription": "多久检查一次共享屏幕。没有变化的画面会跳过，内容真正变化时会保存。默认 5 秒。",
+        "fallback": "找不到会议窗口时使用主显示器",
+        "fallbackDescription": "关闭后，在 Teams、Zoom、Google Meet 或 Webex 出现窗口之前会跳过截图。"
       }
     }
   },

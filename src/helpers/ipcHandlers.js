@@ -359,6 +359,8 @@ const LocalModelDownloadStatus = require("./localModelDownloadStatus");
 const { readLocalSetupSpace } = require("./localSetupSpace");
 const AgentStreamRequestRegistry = require("./agentStreamRequestRegistry");
 const createMeetingTranscriptionLifecycle = require("./meetingTranscriptionLifecycle");
+const { createMacMeetingScreenshotCapture } = require("./meetingScreenshotMac");
+const { normalizeMeetingScreenshotSettings } = require("./meetingScreenshotPlan");
 const {
   connectMeetingWithRetry,
   isTransientMeetingConnectionError,
@@ -1108,6 +1110,14 @@ class IPCHandlers {
     this._granolaImportRequest = 0;
     this._analyticsHistoryBackfillPromise = null;
     this.speakerDiarizationEnabled = true;
+    this._liveMeetingSession = null;
+    this.meetingScreenshotSettings = normalizeMeetingScreenshotSettings({});
+    this.meetingScreenshotCapture = createMacMeetingScreenshotCapture({
+      getSettings: () => this.meetingScreenshotSettings,
+      insertRow: (row) => this.databaseManager.insertMeetingScreenshot(row),
+      userDataDir: () => app.getPath("userData"),
+    });
+    this.stopMeetingScreenshotsForQuit = () => this.meetingScreenshotCapture.stop();
     // Default for the saved process-detection toggle. The engine keeps both detectors
     // off until the renderer syncs (see meetingDetectionPreferencePolicy.js).
     this.meetingProcessDetection = true;
@@ -15339,6 +15349,10 @@ class IPCHandlers {
       if (this.meetingDetectionEngine?.endRecordingSession(expectedSessionId) === false) {
         return { success: false, reason: "stale-session" };
       }
+      // Drop the screenshot timer before audio teardown. The end-of-meeting
+      // buffer flush runs on its own; it must not hold the stop.
+      void this.meetingScreenshotCapture?.stop(expectedSessionId);
+      this._liveMeetingSession = null;
       this.meetingDetectionEngine?.setUserRecording(false);
       const replayQueued = reason == null || reason === "user" || reason === "auto-end";
       if (!replayQueued) stopMeetingReconnect();
@@ -15536,6 +15550,22 @@ class IPCHandlers {
             }),
           });
           if (isCloudMeteredMeeting(transcriptionOptions)) meetingUsageMeter.start(sessionId);
+          this._liveMeetingSession = {
+            sessionId,
+            noteId: transcriptionOptions.noteId ?? null,
+          };
+          try {
+            this.meetingScreenshotCapture?.start({
+              noteId: transcriptionOptions.noteId,
+              sessionId,
+            });
+          } catch (error) {
+            debugLogger.warn(
+              "Meeting screenshot start failed",
+              { error: error?.message },
+              "meeting-screenshot"
+            );
+          }
         }
         return result;
       },
@@ -19119,6 +19149,26 @@ class IPCHandlers {
       try {
         this.speakerDiarizationEnabled = payload?.enabled !== false;
         return { success: true };
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
+    });
+
+    ipcMain.handle("meeting-set-screenshot-settings", async (_event, payload) => {
+      try {
+        this.meetingScreenshotSettings = normalizeMeetingScreenshotSettings(payload || {});
+        if (!this.meetingScreenshotSettings.enabled) {
+          void this.meetingScreenshotCapture?.stop();
+        } else if (this.meetingScreenshotCapture?.isActive?.()) {
+          this.meetingScreenshotCapture.noteSettingsChanged();
+        } else if (this._liveMeetingSession?.noteId != null) {
+          // Turned on during a recording: start from now, on that note.
+          this.meetingScreenshotCapture?.start({
+            noteId: this._liveMeetingSession.noteId,
+            sessionId: this._liveMeetingSession.sessionId,
+          });
+        }
+        return { success: true, settings: this.meetingScreenshotSettings };
       } catch (error) {
         return { success: false, error: error.message };
       }

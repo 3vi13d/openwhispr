@@ -14,6 +14,7 @@ import { usePolicyModeOptions, usePolicySnapshot } from "../../hooks/usePolicy";
 import { isModeAllowedByPolicy } from "../../stores/policyRules";
 import { requestSignIn } from "../../utils/requestSignIn";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 import { InferenceModeSelector, SettingsRow } from "../ui/SettingsSection";
 import type { InferenceModeOption } from "../ui/SettingsSection";
 import { Toggle } from "../ui/toggle";
@@ -97,6 +98,129 @@ export function MeetingMicChannelRow() {
 }
 
 const noop = () => {};
+
+function ScreenshotInterval({
+  id,
+  label,
+  description,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  description: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <SettingsRow label={label} description={description} htmlFor={id}>
+      <Input
+        id={id}
+        dir="ltr"
+        type="number"
+        min={2}
+        step={1}
+        className="w-24"
+        aria-label={label}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+    </SettingsRow>
+  );
+}
+
+// Off unless the user opts in. Intervals are seconds; the scheduler turns a
+// shared screen up and keeps the attendee grid sparse outside the opening and
+// ending windows.
+function MeetingScreenshotSettings() {
+  const { t } = useTranslation();
+  const {
+    meetingScreenshotsEnabled,
+    setMeetingScreenshotsEnabled,
+    meetingScreenshotFallbackToDisplay,
+    setMeetingScreenshotFallbackToDisplay,
+    meetingScreenshotGallerySparseSec,
+    setMeetingScreenshotGallerySparseSec,
+    meetingScreenshotEdgeWindowSec,
+    setMeetingScreenshotEdgeWindowSec,
+    meetingScreenshotGalleryDenseSec,
+    setMeetingScreenshotGalleryDenseSec,
+    meetingScreenshotScreenshareSec,
+    setMeetingScreenshotScreenshareSec,
+  } = useSettingsStore(
+    useShallow((s) => ({
+      meetingScreenshotsEnabled: s.meetingScreenshotsEnabled,
+      setMeetingScreenshotsEnabled: s.setMeetingScreenshotsEnabled,
+      meetingScreenshotFallbackToDisplay: s.meetingScreenshotFallbackToDisplay,
+      setMeetingScreenshotFallbackToDisplay: s.setMeetingScreenshotFallbackToDisplay,
+      meetingScreenshotGallerySparseSec: s.meetingScreenshotGallerySparseSec,
+      setMeetingScreenshotGallerySparseSec: s.setMeetingScreenshotGallerySparseSec,
+      meetingScreenshotEdgeWindowSec: s.meetingScreenshotEdgeWindowSec,
+      setMeetingScreenshotEdgeWindowSec: s.setMeetingScreenshotEdgeWindowSec,
+      meetingScreenshotGalleryDenseSec: s.meetingScreenshotGalleryDenseSec,
+      setMeetingScreenshotGalleryDenseSec: s.setMeetingScreenshotGalleryDenseSec,
+      meetingScreenshotScreenshareSec: s.meetingScreenshotScreenshareSec,
+      setMeetingScreenshotScreenshareSec: s.setMeetingScreenshotScreenshareSec,
+    }))
+  );
+
+  return (
+    <>
+      <SettingsRow
+        label={t("settings.meeting.screenshots.title")}
+        description={t("settings.meeting.screenshots.description")}
+      >
+        <Toggle
+          ariaLabel={t("settings.meeting.screenshots.title")}
+          checked={meetingScreenshotsEnabled}
+          onChange={setMeetingScreenshotsEnabled}
+        />
+      </SettingsRow>
+      {meetingScreenshotsEnabled && (
+        <>
+          <ScreenshotInterval
+            id="meeting-screenshot-gallery-sparse"
+            label={t("settings.meeting.screenshots.gallerySparse")}
+            description={t("settings.meeting.screenshots.gallerySparseDescription")}
+            value={meetingScreenshotGallerySparseSec}
+            onChange={setMeetingScreenshotGallerySparseSec}
+          />
+          <ScreenshotInterval
+            id="meeting-screenshot-edge-window"
+            label={t("settings.meeting.screenshots.edgeWindow")}
+            description={t("settings.meeting.screenshots.edgeWindowDescription")}
+            value={meetingScreenshotEdgeWindowSec}
+            onChange={setMeetingScreenshotEdgeWindowSec}
+          />
+          <ScreenshotInterval
+            id="meeting-screenshot-gallery-dense"
+            label={t("settings.meeting.screenshots.galleryDense")}
+            description={t("settings.meeting.screenshots.galleryDenseDescription")}
+            value={meetingScreenshotGalleryDenseSec}
+            onChange={setMeetingScreenshotGalleryDenseSec}
+          />
+          <ScreenshotInterval
+            id="meeting-screenshot-screenshare"
+            label={t("settings.meeting.screenshots.screenshare")}
+            description={t("settings.meeting.screenshots.screenshareDescription")}
+            value={meetingScreenshotScreenshareSec}
+            onChange={setMeetingScreenshotScreenshareSec}
+          />
+          <SettingsRow
+            label={t("settings.meeting.screenshots.fallback")}
+            description={t("settings.meeting.screenshots.fallbackDescription")}
+          >
+            <Toggle
+              ariaLabel={t("settings.meeting.screenshots.fallback")}
+              checked={meetingScreenshotFallbackToDisplay}
+              onChange={setMeetingScreenshotFallbackToDisplay}
+            />
+          </SettingsRow>
+        </>
+      )}
+    </>
+  );
+}
 
 export function MeetingTranscriptionPanel() {
   useRegistryVersion();
@@ -332,6 +456,7 @@ export function MeetingTranscriptionPanel() {
       <MeetingSpeakerDetectionRow />
       <MeetingMicChannelRow />
       <MeetingEchoCancellationRow />
+      <MeetingScreenshotSettings />
     </div>
   );
 }

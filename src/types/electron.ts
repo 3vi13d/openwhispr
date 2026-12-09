@@ -4646,6 +4646,14 @@ declare global {
       setSpeakerDiarizationEnabled?: (
         enabled: boolean
       ) => Promise<{ success: boolean; error?: string }>;
+      setMeetingScreenshotSettings?: (settings: {
+        enabled: boolean;
+        fallbackToDisplay: boolean;
+        gallerySparseSec: number;
+        edgeWindowSec: number;
+        galleryDenseSec: number;
+        screenshareSec: number;
+      }) => Promise<{ success: boolean; error?: string }>;
       setMeetingSessionSpeakerConfig?: (config: {
         enabled: boolean;
         expectedCount: number;

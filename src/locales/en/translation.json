@@ -60,6 +60,20 @@
         "description": "The input your microphone is plugged into on an audio interface. Pick Input 2 if Note Recording hears nothing from a mic on the interface's second input.",
         "input1": "Input 1",
         "input2": "Input 2"
+      },
+      "screenshots": {
+        "title": "Save meeting screenshots",
+        "description": "While a note is recording, save pictures of the meeting window on this Mac. Nothing is uploaded. The attendee grid is kept sparsely; a shared screen is kept more often, and unchanged frames are skipped.",
+        "gallerySparse": "Gallery, middle of the meeting (seconds)",
+        "gallerySparseDescription": "How often to save the attendee grid after the opening window. Default is 5 minutes. Minimum 2 seconds.",
+        "edgeWindow": "Gallery opening and ending window (seconds)",
+        "edgeWindowDescription": "Save the grid on the shorter interval for this long at the start. The same length is kept from the end and written when recording stops. Default is 5 minutes.",
+        "galleryDense": "Gallery opening and ending interval (seconds)",
+        "galleryDenseDescription": "How often to save during the opening window and in the ending buffer. Default is 30 seconds.",
+        "screenshare": "Shared screen interval (seconds)",
+        "screenshareDescription": "How often to check a shared screen. Unchanged frames are skipped; a real change is saved. Default is 5 seconds.",
+        "fallback": "Use the main display if no meeting window is found",
+        "fallbackDescription": "When off, a capture is skipped until Teams, Zoom, Google Meet, or Webex has a window."
       }
     }
   },

@@ -1,3 +1,4 @@
+import { clearNoteOpenView } from "../utils/pendingNoteView";
 import { forgetHeldSpaces, isSpaceHeld } from "../lib/heldSpaceDeletes";
 import { forgetHeldTeams } from "../lib/heldTeamDeletes";
 import { create } from "zustand";
@@ -1346,7 +1347,8 @@ export async function purgeSpace(
   return (await window.electronAPI.purgeSpace?.(id)) ?? { success: false };
 }
 
-export function setActiveNoteId(id: number | null): void {
+export function setActiveNoteId(id: number | null, options?: { keepOpenView?: boolean }): void {
+  if (!options?.keepOpenView) clearNoteOpenView();
   if (useNoteStore.getState().activeNoteId === id) return;
   useNoteStore.setState({ activeNoteId: id });
 }

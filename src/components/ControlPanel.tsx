@@ -7,7 +7,7 @@ import { Button } from "./ui/button";
 import { PAGE_CONTENT_WIDTH_CLASS } from "./ui/pageWidth";
 import { cn } from "./lib/utils";
 import { BIDI_VALUE_TOKEN, BidiInterpolatedText } from "./ui/BidiInterpolatedText";
-import { Download, RefreshCw, Loader2, AlertTriangle } from "./icons";
+import { Loader2, AlertTriangle } from "./icons";
 import UpgradePrompt from "./UpgradePrompt";
 import PostMigrationOnboarding from "./PostMigrationOnboarding";
 import { RequiredModelsBanner } from "./RequiredModelsBanner";
@@ -17,7 +17,6 @@ import { useSignOut } from "../hooks/useSignOut";
 import { useHotkey } from "../hooks/useHotkey";
 import { useToast } from "./ui/useToast";
 import { useUpdater } from "../hooks/useUpdater";
-import { updatePolicyMessageKey } from "../utils/updatePolicyMessage";
 import { recordingRecorderName } from "../utils/noteRecorder";
 import { useAuth } from "../hooks/useAuth";
 import { useJoinableWorkspaces } from "../hooks/useJoinableWorkspaces";
@@ -113,6 +112,7 @@ import {
   initializeNotes,
   subscribeMeetingNotificationFolders,
 } from "../stores/noteStore";
+import { requestNoteOpenView, type NoteOpenView } from "../utils/pendingNoteView";
 import { fetchProviders as fetchStreamingProviders } from "../stores/streamingProvidersStore";
 import {
   executeTranslationChain,
@@ -231,7 +231,6 @@ export default function ControlPanel({
   // Try now and Create with assistant open a chat; Open skill on a chat's card opens the skill.
   const [skillChatRequest, setSkillChatRequest] = useState<SkillChatRequest | null>(null);
   const [openSkillRequest, setOpenSkillRequest] = useState<SkillOpenRequest | null>(null);
-  const updateReadyToastShown = useRef(false);
   const { hotkey } = useHotkey();
   const { toast } = useToast();
   const useCleanupModel = useSettingsStore((settings) => settings.useCleanupModel);
@@ -296,14 +295,7 @@ export default function ControlPanel({
     isPastDue: usage?.isPastDue ?? false,
   });
 
-  const {
-    status: updateStatus,
-    downloadProgress,
-    isDownloading,
-    isInstalling,
-    downloadUpdate,
-    installUpdate,
-  } = useUpdater();
+  const { status: updateStatus } = useUpdater();
 
   const openTranscriptionSettings = useCallback(
     () => openSettings("transcription"),
@@ -427,21 +419,6 @@ export default function ControlPanel({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
-
-  useEffect(() => {
-    if (updateStatus.updateDownloaded && !isDownloading) {
-      if (!updateReadyToastShown.current) {
-        updateReadyToastShown.current = true;
-        toast({
-          title: t("controlPanel.update.readyTitle"),
-          description: t("controlPanel.update.readyDescription"),
-          variant: "success",
-        });
-      }
-    } else {
-      updateReadyToastShown.current = false;
-    }
-  }, [updateStatus.updateDownloaded, isDownloading, toast, t]);
 
   useEffect(() => {
     const dispose = window.electronAPI?.onLimitReached?.(
@@ -705,10 +682,11 @@ export default function ControlPanel({
       });
   }, [settingsNavigation, openTeamspace, openIntegrations, openUpgradePrompt]);
   const openNoteInNotes = useCallback(
-    (noteId: number, folderId: number | null, spaceId?: number | null) => {
+    (noteId: number, folderId: number | null, spaceId?: number | null, view?: NoteOpenView) => {
       if (folderId != null) setActiveFolderId(folderId);
       else if (spaceId != null) navigateToContainer(spaceId, null);
-      setActiveNoteId(noteId);
+      if (view) requestNoteOpenView(noteId, view);
+      setActiveNoteId(noteId, { keepOpenView: Boolean(view) });
       void ensureNoteLoaded(noteId);
       closeOverlays();
       setActiveView("personal-notes");
@@ -1175,82 +1153,6 @@ export default function ControlPanel({
     loadTranscriptions(!showDiscarded);
   }, [loadTranscriptions, showDiscarded]);
 
-  const handleUpdateClick = async () => {
-    if (updateStatus.updateDownloaded) {
-      showConfirmDialog({
-        title: t("controlPanel.update.installTitle"),
-        description: t("controlPanel.update.installDescription"),
-        onConfirm: async () => {
-          try {
-            await installUpdate();
-          } catch (error) {
-            const policyMessage = updatePolicyMessageKey(error);
-            if (policyMessage) {
-              toast({ title: t(policyMessage) });
-              return;
-            }
-            toast({
-              title: t("controlPanel.update.couldNotInstallTitle"),
-              description: t("controlPanel.update.couldNotInstallDescription"),
-              variant: "destructive",
-            });
-          }
-        },
-      });
-    } else if (updateStatus.updateAvailable && !isDownloading) {
-      try {
-        await downloadUpdate();
-      } catch (error) {
-        const policyMessage = updatePolicyMessageKey(error);
-        if (policyMessage) {
-          toast({ title: t(policyMessage) });
-          return;
-        }
-        toast({
-          title: t("controlPanel.update.couldNotDownloadTitle"),
-          description: t("controlPanel.update.couldNotDownloadDescription"),
-          variant: "destructive",
-        });
-      }
-    }
-  };
-
-  const getUpdateButtonContent = () => {
-    if (isInstalling) {
-      return (
-        <>
-          <Loader2 size={14} className="animate-spin" />
-          <span>{t("controlPanel.update.installing")}</span>
-        </>
-      );
-    }
-    if (isDownloading) {
-      return (
-        <>
-          <Loader2 size={14} className="animate-spin" />
-          <span>{Math.round(downloadProgress)}%</span>
-        </>
-      );
-    }
-    if (updateStatus.updateDownloaded) {
-      return (
-        <>
-          <RefreshCw size={14} />
-          <span>{t("controlPanel.update.installButton")}</span>
-        </>
-      );
-    }
-    if (updateStatus.updateAvailable) {
-      return (
-        <>
-          <Download size={14} />
-          <span>{t("controlPanel.update.availableButton")}</span>
-        </>
-      );
-    }
-    return null;
-  };
-
   return (
     <div className="h-screen bg-surface-secondary flex flex-col">
       <MeetingRecordingMount />
@@ -1376,7 +1278,6 @@ export default function ControlPanel({
             onViewChange={setActiveView}
             onOpenSettings={() => openSettings()}
             onOpenHelp={() => openSettings("help")}
-            onOpenReferrals={() => setShowReferrals(true)}
             onUpgrade={() => openSettings("plansBilling")}
             isOverLimit={usage?.isOverLimit ?? false}
             isSignedIn={isSignedIn}
@@ -1390,24 +1291,6 @@ export default function ControlPanel({
               reloadJoinable();
               setManualJoinOpen(true);
             }}
-            updateAction={
-              updateStatus.updateMode !== "it_managed" &&
-              !updateStatus.isDevelopment &&
-              (updateStatus.updateAvailable ||
-                updateStatus.updateDownloaded ||
-                isDownloading ||
-                isInstalling) ? (
-                <Button
-                  variant={updateStatus.updateDownloaded ? "default" : "outline"}
-                  size="sm"
-                  onClick={handleUpdateClick}
-                  disabled={isInstalling || isDownloading}
-                  className="gap-1.5 text-xs w-full h-7"
-                >
-                  {getUpdateButtonContent()}
-                </Button>
-              ) : undefined
-            }
           />
         </div>
         <main className="flex-1 flex flex-col overflow-hidden p-2">
@@ -1423,17 +1306,19 @@ export default function ControlPanel({
               onExitSidePanel={handleExitSidePanel}
               actions={
                 <div className="flex items-center gap-2">
-                  <NewNoteMenu
-                    onNewNote={handleNewNote}
-                    onNewChat={
-                      agentAllowedByPolicy
-                        ? () => {
-                            startNewChat();
-                            setActiveView("chat");
-                          }
-                        : undefined
-                    }
-                  />
+                  {activeView !== "home" && (
+                    <NewNoteMenu
+                      onNewNote={handleNewNote}
+                      onNewChat={
+                        agentAllowedByPolicy
+                          ? () => {
+                              startNewChat();
+                              setActiveView("chat");
+                            }
+                          : undefined
+                      }
+                    />
+                  )}
                   <ProfileMenu
                     onOpenSettings={openSettings}
                     onOpenReferrals={() => setShowReferrals(true)}

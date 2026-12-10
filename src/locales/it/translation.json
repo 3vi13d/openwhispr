@@ -725,19 +725,6 @@
       "description": "La tua organizzazione richiede OpenWhispr {{version}} o versioni successive. Aggiorna l'app.",
       "contactIT": "La tua organizzazione richiede OpenWhispr {{version}} o successivo. Contatta il reparto IT per installare una versione approvata."
     },
-    "update": {
-      "readyTitle": "Aggiornamento pronto da installare",
-      "readyDescription": "Fai clic su 'Installa aggiornamento' per riavviare con l'ultima versione.",
-      "installTitle": "Installa aggiornamento",
-      "installDescription": "OpenWhispr verrà riavviato per applicare l'aggiornamento. Il lavoro in corso verrà salvato.",
-      "couldNotInstallTitle": "Impossibile installare l'aggiornamento",
-      "couldNotInstallDescription": "Qualcosa è andato storto. Riprova.",
-      "couldNotDownloadTitle": "Impossibile scaricare l'aggiornamento",
-      "couldNotDownloadDescription": "Controlla la connessione e riprova.",
-      "installing": "Installazione...",
-      "installButton": "Installa aggiornamento",
-      "availableButton": "Aggiornamento disponibile"
-    },
     "limit": {
       "weeklyTitle": "Limite cloud settimanale raggiunto",
       "weeklyDescription": "Il limite si rinnova in modo progressivo. Passa a Pro per un uso illimitato."

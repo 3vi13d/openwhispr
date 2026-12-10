@@ -450,9 +450,25 @@ test("note navigation closes an open Settings modal before showing the recording
 });
 
 test("New chat from the menu opens a new chat, not the conversation Chat had open", async (t) => {
-  const { vite } = await mount(t, null, "automatic", { agentEnabled: true });
+  const { vite } = await mount(
+    t,
+    null,
+    "automatic",
+    { agentEnabled: true },
+    {},
+    {
+      "./ControlPanelSidebar": `
+        import { useEffect } from "react";
+        export default function Sidebar(props) {
+          useEffect(() => { props.onViewChange("personal-notes"); }, []);
+          return null;
+        }
+      `,
+    }
+  );
   const { useChatTurnStore, selectChat } = await vite.ssrLoadModule("/stores/chatTurnStore.ts");
   selectChat({ kind: "conversation", conversationId: 7 });
+  await until(() => typeof globalThis.__newNoteMenu?.onNewChat === "function");
   await React.act(async () => globalThis.__newNoteMenu.onNewChat());
   assert.deepEqual(useChatTurnStore.getState().selection, { kind: "new-chat" });
 });

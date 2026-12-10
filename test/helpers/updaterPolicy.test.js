@@ -93,7 +93,10 @@ function setup({ snapshot = managed("user_choice"), getPolicy, download, check, 
     return originalLoad.call(this, request, parent, isMain);
   };
   const UpdateManager = require(modulePath);
-  const manager = new UpdateManager({ getPolicy: getPolicy ?? (async () => current) });
+  const manager = new UpdateManager({
+    getPolicy: getPolicy ?? (async () => current),
+    updatesEnabled: true,
+  });
   managers.push(manager);
   manager.setWindowManager({
     controlPanelWindow: {

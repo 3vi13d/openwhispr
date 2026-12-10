@@ -725,19 +725,6 @@
       "description": "組織では OpenWhispr {{version}} 以降が必要です。アプリを更新してください。",
       "contactIT": "組織では OpenWhispr {{version}} 以降が必要です。承認済みのバージョンのインストールについて IT 部門にお問い合わせください。"
     },
-    "update": {
-      "readyTitle": "アップデートの準備完了",
-      "readyDescription": "「アップデートをインストール」をクリックして最新バージョンで再起動します。",
-      "installTitle": "アップデートをインストール",
-      "installDescription": "OpenWhispr はアップデートを適用するために再起動します。作業中のデータは保存されます。",
-      "couldNotInstallTitle": "アップデートをインストールできませんでした",
-      "couldNotInstallDescription": "問題が発生しました。もう一度お試しください。",
-      "couldNotDownloadTitle": "アップデートをダウンロードできませんでした",
-      "couldNotDownloadDescription": "インターネット接続を確認してもう一度お試しください。",
-      "installing": "インストール中...",
-      "installButton": "アップデートをインストール",
-      "availableButton": "アップデートあり"
-    },
     "limit": {
       "weeklyTitle": "週間のクラウド上限に達しました",
       "weeklyDescription": "利用上限はローリング方式でリセットされます。Pro にアップグレードして無制限にご利用ください。"

@@ -4656,6 +4656,37 @@ declare global {
         enabled: boolean
       ) => Promise<{ success: boolean; error?: string }>;
       setAutoTitleNotes?: (enabled: boolean) => Promise<{ success: boolean }>;
+      setShowFloatingRecordingIndicator?: (enabled: boolean) => Promise<{ success: boolean }>;
+      syncRecordingIndicatorMeta?: (meta: {
+        title?: string;
+        noteId?: number | null;
+        startedAt?: number | null;
+      }) => void;
+      getRecordingIndicatorState?: () => Promise<{
+        recording: boolean;
+        title: string;
+        noteId: number | null;
+        startedAt: number | null;
+        screenshotCount: number;
+        expanded: boolean;
+      }>;
+      recordingIndicatorReady?: () => void;
+      recordingIndicatorSetExpanded?: (expanded: boolean) => void;
+      recordingIndicatorDrag?: (dragging: boolean) => void;
+      recordingIndicatorAction?: (action: "stop" | "open" | "hide") => void;
+      onRecordingIndicatorState?: (
+        callback: (state: {
+          recording: boolean;
+          title: string;
+          noteId: number | null;
+          startedAt: number | null;
+          screenshotCount: number;
+          expanded: boolean;
+        }) => void
+      ) => () => void;
+      onRecordingIndicatorLevel?: (
+        callback: (level: { mic: number; system: number; at: number }) => void
+      ) => () => void;
       setMeetingScreenshotSettings?: (settings: {
         enabled: boolean;
         fallbackToDisplay: boolean;

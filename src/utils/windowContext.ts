@@ -9,5 +9,10 @@ export const isControlPanelWindow = (): boolean => hasRouteFlag("panel");
 
 export const isAgentWindow = (): boolean => hasRouteFlag("agent");
 
+export const isRecordingIndicatorWindow = (): boolean => hasRouteFlag("recordingIndicator");
+
 export const isDictationPanelWindow = (): boolean =>
-  typeof window !== "undefined" && !isControlPanelWindow() && !isAgentWindow();
+  typeof window !== "undefined" &&
+  !isControlPanelWindow() &&
+  !isAgentWindow() &&
+  !isRecordingIndicatorWindow();

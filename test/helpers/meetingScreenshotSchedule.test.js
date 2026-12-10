@@ -285,4 +285,12 @@ test("the capture target is the meeting window, preferring a share window", () =
     selectMeetingCaptureTarget([own, tiny], { ownPid: 5, fallbackToDisplay: false }),
     null
   );
+
+  const pill = window({
+    windowId: 15,
+    bundleId: "us.zoom.xos",
+    ownerName: "zoom.us",
+    title: "OpenWhispr Recording",
+  });
+  assert.equal(selectMeetingCaptureTarget([pill, zoom], { ownPid: 1 }).windowId, 4);
 });

@@ -131,6 +131,24 @@ function ScreenshotInterval({
   );
 }
 
+function MeetingFloatingIndicatorSettings() {
+  const { t } = useTranslation();
+  const enabled = useSettingsStore((s) => s.showFloatingRecordingIndicator);
+  const setEnabled = useSettingsStore((s) => s.setShowFloatingRecordingIndicator);
+  return (
+    <SettingsRow
+      label={t("settings.meeting.floatingIndicator.title")}
+      description={t("settings.meeting.floatingIndicator.description")}
+    >
+      <Toggle
+        ariaLabel={t("settings.meeting.floatingIndicator.title")}
+        checked={enabled}
+        onChange={setEnabled}
+      />
+    </SettingsRow>
+  );
+}
+
 function MeetingAutoTitleSettings() {
   const { t } = useTranslation();
   const autoTitleNotes = useSettingsStore((s) => s.autoTitleNotes);
@@ -511,6 +529,7 @@ export function MeetingTranscriptionPanel() {
       <MeetingMicChannelRow />
       <MeetingEchoCancellationRow />
       <MeetingAutoTitleSettings />
+      <MeetingFloatingIndicatorSettings />
       <MeetingScreenshotSettings />
     </div>
   );

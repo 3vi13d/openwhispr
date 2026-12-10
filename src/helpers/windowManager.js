@@ -13,6 +13,7 @@ const { openExternalUrl: openUrlInExternalBrowser } = require("./externalUrlOpen
 const HotkeyManager = require("./hotkeyManager");
 const { isGlobeLikeHotkey } = HotkeyManager;
 const DragManager = require("./dragManager");
+const { RecordingIndicatorWindow } = require("./recordingIndicatorWindow");
 const MainWindowPlacementCoordinator = require("./mainWindowPlacementCoordinator");
 const { plasmaWorkAreas } = require("./plasmaWorkAreas");
 const MenuManager = require("./menuManager");
@@ -118,6 +119,7 @@ class WindowManager {
     this.agentWindow = null;
     this.hotkeyManager = new HotkeyManager();
     this.dragManager = new DragManager();
+    this.recordingIndicator = new RecordingIndicatorWindow(this);
     this._mainWindowPlacementCoordinator = new MainWindowPlacementCoordinator();
     this.isQuitting = false;
     this.loadErrorShown = false;
@@ -137,6 +139,7 @@ class WindowManager {
     app.on("before-quit", () => {
       this.isQuitting = true;
       this.hotkeyManager.unregisterAll();
+      this.recordingIndicator?.end();
     });
   }
 

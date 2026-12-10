@@ -31,6 +31,7 @@ import {
 import { providerErrorActions } from "../utils/describeProviderError";
 import { requestSignIn } from "../utils/requestSignIn";
 import type { MeetingStopReason } from "../types/electron";
+import { isControlPanelWindow } from "../utils/windowContext";
 
 const MeetingModelRecoveryDialog = lazy(() =>
   import("./notes/MeetingModelRecoveryDialog").then((module) => ({
@@ -361,6 +362,30 @@ export default function MeetingRecordingMount(): ReactElement | null {
       useMeetingRecordingStore.setState({ currentMicLevel: 0 });
     };
   }, [isRecording]);
+
+  useEffect(() => {
+    if (!isControlPanelWindow()) return;
+    let title: string | null = null;
+    let noteId: number | null = null;
+    let startedAt: number | null = null;
+    const push = () => {
+      const current = useMeetingRecordingStore.getState();
+      const nextTitle = current.recordingNoteTitle ?? "";
+      const nextNoteId = current.recordingNoteId;
+      const nextStartedAt = current.recordingStartedAt;
+      if (nextTitle === title && nextNoteId === noteId && nextStartedAt === startedAt) return;
+      title = nextTitle;
+      noteId = nextNoteId;
+      startedAt = nextStartedAt;
+      window.electronAPI?.syncRecordingIndicatorMeta?.({
+        title: nextTitle,
+        noteId: nextNoteId,
+        startedAt: nextStartedAt,
+      });
+    };
+    push();
+    return useMeetingRecordingStore.subscribe(push);
+  }, []);
 
   const toastRef = useRef(toast);
   toastRef.current = toast;

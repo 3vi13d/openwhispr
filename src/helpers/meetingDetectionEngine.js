@@ -288,6 +288,12 @@ class MeetingDetectionEngine {
       // Preserves same-event identity even if the note vanishes into a recovery copy.
       calendarEventId,
     };
+    this.windowManager?.recordingIndicator?.begin({
+      sessionId,
+      noteId,
+      startedAt: Date.now(),
+      ownerWebContents,
+    });
     this._syncMeetingProcessDetector();
 
     if (!this._isAutoEndWanted()) {
@@ -349,7 +355,10 @@ class MeetingDetectionEngine {
   // session (e.g. after engine stop at quit) teardown must still proceed.
   endRecordingSession(expectedSessionId) {
     const session = this._recordingSession;
-    if (!session) return true;
+    if (!session) {
+      this.windowManager?.recordingIndicator?.end(expectedSessionId);
+      return true;
+    }
     if (expectedSessionId != null && session.sessionId !== expectedSessionId) {
       debugLogger.info(
         "Recording session end skipped — another session is live",
@@ -365,7 +374,9 @@ class MeetingDetectionEngine {
       { sessionId: session.sessionId, autoEndEligible: session.autoEndEligible },
       "meeting"
     );
+    const endedSessionId = session.sessionId;
     this._recordingSession = null;
+    this.windowManager?.recordingIndicator?.end(endedSessionId);
     // Meeting mode was entered when the note was created; the recording it led
     // to is over, so the next call (or the next meeting's reminder) must prompt
     // again. Only the narrow layout's "Back to notes" button cleared it before,

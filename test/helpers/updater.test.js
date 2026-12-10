@@ -44,7 +44,7 @@ function makeAutoUpdater({ offline = false } = {}) {
 
 // updater.js requires electron and child_process lazily (constructor, cleanup(),
 // Rosetta probe), so the mocks stay installed until afterEach.
-function createUpdateManager(autoUpdater) {
+function createUpdateManager(autoUpdater, { updatesEnabled = true } = {}) {
   delete require.cache[updaterModulePath];
   Module._load = function loadWithMocks(request, parent, isMain) {
     if (request === "electron-updater") return { autoUpdater };
@@ -56,7 +56,7 @@ function createUpdateManager(autoUpdater) {
     return originalLoad.call(this, request, parent, isMain);
   };
   const UpdateManager = require(updaterModulePath);
-  return new UpdateManager();
+  return new UpdateManager({ updatesEnabled });
 }
 
 function makeRendererWindow(sent) {
@@ -241,4 +241,23 @@ test("a Linux AppImage is supported, but deb/rpm/tar.gz installs never touch the
   assert.match(result.message, /package manager/);
 
   packaged.cleanup();
+});
+
+test("this fork does not check for or download updates unless a test opts in", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const autoUpdater = makeAutoUpdater();
+  const manager = createUpdateManager(autoUpdater, { updatesEnabled: false });
+  manager.setAutoUpdatesEnabled(true);
+
+  manager.checkForUpdatesOnStartup();
+  t.mock.timers.tick(STARTUP_DELAY_MS + PERIODIC_INTERVAL_MS);
+  const checked = await manager.checkForUpdates();
+  const downloaded = await manager.downloadUpdate();
+  assert.equal(autoUpdater.calls, 0);
+  assert.equal(autoUpdater.downloads, 0);
+  assert.equal(checked.updateAvailable, false);
+  assert.equal(downloaded.success, false);
+  assert.equal(autoUpdater.autoInstallOnAppQuit, false);
+
+  manager.cleanup();
 });

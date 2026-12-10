@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useMemo, useCallback, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { useUiLocale } from "../../hooks/useUiLocale";
+import { noteOpenViewFor } from "../../utils/pendingNoteView";
 import { usePolicySnapshot, useTranscriptionChoiceRefusal } from "../../hooks/usePolicy";
 import { openProviderSettings } from "../../utils/describeProviderError";
 import { meetingRecordingRefusal } from "../../stores/policyRules";
@@ -318,11 +319,17 @@ export default function NoteEditor({
   // notes it opens there rather than on an empty "Your notes".
   const opensOnTranscript =
     note.note_type === "upload" && !!note.transcript && !note.content.trim();
-  const defaultViewMode: MeetingViewMode = enhancement
-    ? "enhanced"
-    : opensOnTranscript
-      ? "transcript"
-      : "raw";
+  const requestedView = noteOpenViewFor(note.id);
+  const defaultViewMode: MeetingViewMode =
+    requestedView === "enhanced" && enhancement
+      ? "enhanced"
+      : requestedView === "transcript"
+        ? "transcript"
+        : enhancement
+          ? "enhanced"
+          : opensOnTranscript
+            ? "transcript"
+            : "raw";
   const [selectedViewMode, setSelectedViewMode] = useState<MeetingViewMode>(defaultViewMode);
   // Stored as chosen, clamped on read: AI Summary is the only tab that can stop
   // rendering, and a tab that no longer renders can never be the current one.

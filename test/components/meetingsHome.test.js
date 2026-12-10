@@ -19,6 +19,7 @@ function note(id, title, updatedAt, extra = {}) {
     title,
     content: "",
     transcript: extra.transcript ?? "",
+    enhanced_content: extra.enhanced_content ?? null,
     note_type: "meeting",
     updated_at: updatedAt,
     created_at: updatedAt,
@@ -177,7 +178,54 @@ test("home greets from meeting notes and lists them newest first", async (t) => 
   assert.ok(text.includes("Shipped it."));
 
   await click(button("Newer sync"));
-  assert.deepEqual(opened, [[2, 4, 8]]);
+  assert.deepEqual(opened, [[2, 4, 8, "transcript"]]);
+});
+
+test("recent meetings show a purpose line, not transcript JSON, and open that tab", async (t) => {
+  const { render, button, click, opened, container } = await mount(t);
+  globalThis.__notes = [
+    note(3, "Onboarding", "2026-10-01T12:00:00.000Z", {
+      transcript: '[{"text":"Hey, Jeremy","source":"system","timestamp":12.4,"speaker":"A"}]',
+      enhanced_content:
+        "## Purpose\n\nAddress the **failure** of an onboarding request due to a certificate mismatch.",
+      folder_id: 2,
+      space_id: 5,
+    }),
+    note(4, "No summary", "2026-10-01T11:00:00.000Z", {
+      transcript: '[{"text":"Hey, Jeremy","source":"system"}]',
+    }),
+  ];
+
+  await render();
+  const text = container.textContent;
+  assert.ok(text.includes("Address the failure of an onboarding request"));
+  assert.equal(text.includes("timestamp"), false);
+  assert.equal(text.includes("**"), false);
+  assert.ok(text.includes("Hey, Jeremy"));
+  assert.ok(button("notes.editor.aiSummary"));
+
+  await click(button("Onboarding"));
+  assert.deepEqual(opened[0], [3, 2, 5, "enhanced"]);
+
+  await click(button("notes.editor.transcript"));
+  assert.deepEqual(opened[1], [3, 2, 5, "transcript"]);
+
+  await click(button("notes.editor.aiSummary"));
+  assert.deepEqual(opened[2], [3, 2, 5, "enhanced"]);
+
+  const summaryButtons = [];
+  const visit = (node) => {
+    if (
+      node.nodeType === 1 &&
+      node.tagName === "BUTTON" &&
+      node.textContent.includes("notes.editor.aiSummary")
+    ) {
+      summaryButtons.push(node);
+    }
+    for (const child of node.childNodes) visit(child);
+  };
+  visit(container);
+  assert.equal(summaryButtons.length, 1);
 });
 
 test("start recording uses the manual meeting path once", async (t) => {

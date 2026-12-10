@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useStore } from "zustand";
-import { Gift, Lock, Settings, ShieldCheck, HelpCircle, Star, X, Zap } from "./icons";
+import { Lock, Settings, ShieldCheck, HelpCircle, Star, X, Zap } from "./icons";
 import logoIcon from "../assets/icon.png";
 import githubMark from "../assets/icons/github.svg";
 import { useTranslation } from "react-i18next";
@@ -30,12 +30,10 @@ interface ControlPanelSidebarProps {
   onViewChange: (view: ControlPanelView) => void;
   onOpenSettings: () => void;
   onOpenHelp: () => void;
-  onOpenReferrals?: () => void;
   onUpgrade?: () => void;
   isOverLimit?: boolean;
   isSignedIn?: boolean;
   upsell: UpsellDecision;
-  updateAction?: React.ReactNode;
   settingsNavigation: SettingsNavigationStore;
   /** False when the layout has no room for it; the intro also waits while Settings is open. */
   workspaceIntroAllowed?: boolean;
@@ -50,12 +48,10 @@ export default function ControlPanelSidebar({
   onViewChange,
   onOpenSettings,
   onOpenHelp,
-  onOpenReferrals,
   onUpgrade,
   isOverLimit,
   isSignedIn,
   upsell,
-  updateAction,
   settingsNavigation,
   workspaceIntroAllowed = false,
   joinableCount = 0,
@@ -240,23 +236,6 @@ export default function ControlPanelSidebar({
       )}
 
       <div className="px-2 pb-2 space-y-0.5">
-        {updateAction && (
-          <div className="px-1 pb-1" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
-            {updateAction}
-          </div>
-        )}
-
-        {isSignedIn && onOpenReferrals && (
-          <button
-            onClick={onOpenReferrals}
-            aria-label={t("sidebar.referral")}
-            className={rowButtonClass}
-          >
-            <Gift size={16} className={rowIconClass} />
-            <span className={rowLabelClass}>{t("sidebar.referral")}</span>
-          </button>
-        )}
-
         <button
           onClick={onOpenSettings}
           aria-label={t("sidebar.settings")}

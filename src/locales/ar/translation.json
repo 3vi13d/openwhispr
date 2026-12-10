@@ -644,19 +644,6 @@
       "description": "تتطلب مؤسستك إصدار OpenWhispr {{version}} أو أحدث. يرجى تحديث التطبيق.",
       "contactIT": "تتطلب مؤسستك OpenWhispr بالإصدار {{version}} أو أحدث. تواصل مع قسم تقنية المعلومات لتثبيت إصدار معتمد."
     },
-    "update": {
-      "readyTitle": "التحديث جاهز للتثبيت",
-      "readyDescription": "انقر فوق «تثبيت التحديث» لإعادة التشغيل باستخدام أحدث إصدار.",
-      "installTitle": "تثبيت التحديث",
-      "installDescription": "سيتم إعادة تشغيل OpenWhispr لتطبيق التحديث. سيتم حفظ أي عمل قيد التقدم.",
-      "couldNotInstallTitle": "تعذر تثبيت التحديث",
-      "couldNotInstallDescription": "حدث خطأ ما. يرجى المحاولة مرة أخرى.",
-      "couldNotDownloadTitle": "تعذر تنزيل التحديث",
-      "couldNotDownloadDescription": "تحقق من اتصالك بالإنترنت وحاول مرة أخرى.",
-      "installing": "جاري التثبيت...",
-      "installButton": "تثبيت التحديث",
-      "availableButton": "التحديث متاح"
-    },
     "limit": {
       "weeklyTitle": "تم بلوغ الحد السحابي الأسبوعي",
       "weeklyDescription": "تتم إعادة تعيين الحد الخاص بك على أساس متجدد. قم بالترقية إلى Pro للاستخدام غير المحدود."

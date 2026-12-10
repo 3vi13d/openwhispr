@@ -1097,7 +1097,10 @@ function createUpdater() {
     process.env.NODE_ENV = "development";
     if (process.platform === "linux") process.env.APPIMAGE = "/tmp/OpenWhispr.AppImage";
     const UpdateManager = require("../../src/updater");
-    return new UpdateManager({ getPolicy: (options) => fakeThis.getUpdatePolicy(options) });
+    return new UpdateManager({
+      getPolicy: (options) => fakeThis.getUpdatePolicy(options),
+      updatesEnabled: true,
+    });
   } finally {
     if (previousEnvironment === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previousEnvironment;

@@ -40,6 +40,20 @@ const EMPTY: IndicatorState = {
 
 const BAR_COUNT = 4;
 const DRAG_SLOP_PX = 4;
+// Sampled from src/assets/icon.png: the upper blue is #2A5DD7 and the lower
+// blue is #1647C3. White on both clears WCAG AA.
+const INDICATOR_FILL = "linear-gradient(165deg, #2A5DD7 0%, #1647C3 100%)";
+
+function WaveformMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="8.15" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <rect x="8.15" y="9.1" width="1.55" height="5.8" rx="0.75" fill="currentColor" />
+      <rect x="11.22" y="7.15" width="1.55" height="9.7" rx="0.75" fill="currentColor" />
+      <rect x="14.3" y="9.1" width="1.55" height="5.8" rx="0.75" fill="currentColor" />
+    </svg>
+  );
+}
 
 function formatElapsed(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -197,34 +211,40 @@ export default function RecordingIndicator() {
     >
       <div
         className={cn(
-          "flex h-full w-full items-center bg-surface-primary/95 shadow-elevated backdrop-blur-xl",
-          "border border-red-solid/30",
-          expanded ? "gap-2 rounded-full px-3" : "justify-center rounded-full"
+          "flex h-full w-full items-center text-white shadow-elevated",
+          expanded ? "gap-2 rounded-full px-3" : "justify-center rounded-[13px]"
         )}
+        style={{ backgroundImage: INDICATOR_FILL }}
       >
-        <span className="flex h-4 w-4 shrink-0 items-end justify-center" aria-hidden="true">
-          {visual.bars ? (
-            <span className="flex h-4 items-end gap-0.5">
-              {Array.from({ length: BAR_COUNT }, (_, index) => (
+        {expanded ? (
+          <span className="flex h-4 w-4 shrink-0 items-end justify-center" aria-hidden="true">
+            {visual.bars ? (
+              <span className="flex h-4 items-end gap-0.5">
+                {Array.from({ length: BAR_COUNT }, (_, index) => (
+                  <span
+                    key={index}
+                    className="w-0.75 origin-bottom rounded-full bg-white"
+                    style={{ height: barHeight(speech.smoothed, index) }}
+                  />
+                ))}
+              </span>
+            ) : (
+              <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white">
                 <span
-                  key={index}
-                  className="w-0.75 origin-bottom rounded-full bg-red-solid"
-                  style={{ height: barHeight(speech.smoothed, index) }}
+                  className="h-2 w-2 rounded-full bg-[#E11D2E]"
+                  style={{ opacity: visual.opacity }}
                 />
-              ))}
-            </span>
-          ) : (
-            <span
-              className="h-2.5 w-2.5 rounded-full bg-red-solid"
-              style={{ opacity: visual.opacity }}
-            />
-          )}
-        </span>
+              </span>
+            )}
+          </span>
+        ) : (
+          <WaveformMark className="h-8 w-8 text-white" />
+        )}
         {expanded && (
           <>
             <button
               type="button"
-              className="min-w-0 flex-1 truncate text-left text-xs font-medium text-primary/80"
+              className="min-w-0 flex-1 truncate text-left text-xs font-medium text-white"
               title={t("settings.meeting.floatingIndicator.openNote")}
               onClick={() => {
                 if (suppressClick.current) {
@@ -236,12 +256,12 @@ export default function RecordingIndicator() {
             >
               {title}
             </button>
-            <span className="shrink-0 text-xs tabular-nums text-primary/60" aria-label={elapsed}>
+            <span className="shrink-0 text-xs tabular-nums text-white/80" aria-label={elapsed}>
               {elapsed}
             </span>
             {state.screenshotCount > 0 && (
               <span
-                className="shrink-0 text-xs tabular-nums text-primary/60"
+                className="shrink-0 text-xs tabular-nums text-white/80"
                 title={t("settings.meeting.floatingIndicator.screenshots", {
                   count: state.screenshotCount,
                 })}
@@ -254,7 +274,7 @@ export default function RecordingIndicator() {
               data-indicator-action="stop"
               aria-label={t("settings.meeting.floatingIndicator.stop")}
               title={t("settings.meeting.floatingIndicator.stop")}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-red-solid/15 text-red-solid"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 text-white"
               onClick={() => window.electronAPI?.recordingIndicatorAction?.("stop")}
             >
               <Square size={12} fill="currentColor" />
@@ -264,7 +284,7 @@ export default function RecordingIndicator() {
               data-indicator-action="hide"
               aria-label={t("settings.meeting.floatingIndicator.hide")}
               title={t("settings.meeting.floatingIndicator.hide")}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm text-primary/60"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm text-white/85"
               onClick={() => window.electronAPI?.recordingIndicatorAction?.("hide")}
             >
               ×

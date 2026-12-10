@@ -6,7 +6,10 @@ const UpdateHttpExecutor = require("./helpers/updateHttpExecutor");
 const isUpdaterSupported = process.platform !== "linux" || Boolean(process.env.APPIMAGE);
 
 class UpdateManager {
-  constructor({ getPolicy = null } = {}) {
+  constructor({ getPolicy = null, updatesEnabled = false } = {}) {
+    // This fork does not check for or download updates. An upstream release
+    // would replace the fork build. Tests opt in with updatesEnabled.
+    this.updatesEnabled = updatesEnabled === true;
     this.updateAvailable = false;
     this.updateDownloaded = false;
     this.lastUpdateInfo = null;
@@ -205,6 +208,13 @@ class UpdateManager {
   }
 
   async checkForUpdates() {
+    if (!this.updatesEnabled) {
+      return {
+        updateAvailable: false,
+        success: false,
+        message: "Updates are disabled in this build",
+      };
+    }
     try {
       if (this.getPolicy) await this.refreshPolicy();
       if (!this._policyFailure() && this.requestCleanup) await this.requestCleanup;
@@ -279,6 +289,9 @@ class UpdateManager {
   }
 
   async downloadUpdate() {
+    if (!this.updatesEnabled) {
+      return { success: false, message: "Updates are disabled in this build" };
+    }
     let started = false;
     try {
       if (process.env.NODE_ENV === "development") {
@@ -341,6 +354,9 @@ class UpdateManager {
   }
 
   async installUpdate() {
+    if (!this.updatesEnabled) {
+      return { success: false, message: "Updates are disabled in this build" };
+    }
     try {
       if (process.env.NODE_ENV === "development") {
         return {
@@ -466,6 +482,10 @@ class UpdateManager {
   // download runs under, so a pending lookup doesn't drop it; the second needs
   // a current verdict.
   _syncInstallOnQuit({ quitting = false } = {}) {
+    if (!this.updatesEnabled) {
+      autoUpdater.autoInstallOnAppQuit = false;
+      return;
+    }
     autoUpdater.autoInstallOnAppQuit =
       (quitting ? this.policyReady : this.updateMode !== null) &&
       this.updateMode !== "it_managed" &&
@@ -618,6 +638,7 @@ class UpdateManager {
   }
 
   _autoDownloadIfEnabled() {
+    if (!this.updatesEnabled) return;
     if (!this._automaticUpdatesEnabled() || !this.updateAvailable || this.checkEpoch !== null)
       return;
     // downloadUpdate() is a no-op while a download is in flight or complete;
@@ -635,6 +656,7 @@ class UpdateManager {
   }
 
   checkForUpdatesOnStartup() {
+    if (!this.updatesEnabled) return;
     if (process.env.NODE_ENV !== "development" && isUpdaterSupported) {
       this.startupCheckTimeout = setTimeout(() => {
         this.startupCheckTimeout = null;

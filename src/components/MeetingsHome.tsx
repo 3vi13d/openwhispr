@@ -4,7 +4,7 @@ import { cn } from "./lib/utils";
 import { useUiLocale } from "../hooks/useUiLocale";
 import { Button } from "./ui/button";
 import { PAGE_CONTENT_WIDTH_CLASS } from "./ui/pageWidth";
-import { Loader2, Mic, Square } from "./icons";
+import { Loader2, MessageSquareText, Mic, Sparkles, Square } from "./icons";
 import ThemedEmptyIllustration from "./ui/ThemedEmptyIllustration";
 import { BIDI_VALUE_TOKEN, BidiInterpolatedText } from "./ui/BidiInterpolatedText";
 import notesEmptyLight from "../assets/empty-states/notes-empty-light.svg";
@@ -25,10 +25,17 @@ import { MEETING_RECORDING_REFUSAL_KEYS } from "./notes/shared";
 import { meetingStartRefusalKey } from "../helpers/trayActionPolicy";
 import { useToast } from "./ui/useToast";
 import logger from "../utils/logger";
+import { hasMeetingSummary, meetingNotePreview } from "../utils/meetingNotePreview";
+import type { NoteOpenView } from "../utils/pendingNoteView";
 
 interface MeetingsHomeProps {
   userName?: string | null;
-  onOpenNote: (noteId: number, folderId: number | null, spaceId?: number | null) => void;
+  onOpenNote: (
+    noteId: number,
+    folderId: number | null,
+    spaceId?: number | null,
+    view?: NoteOpenView
+  ) => void;
   onOpenIntegrations: () => void;
 }
 
@@ -37,10 +44,8 @@ const RECENT_MEETING_LIMIT = 40;
 // second click can't open another note while the first one is still starting.
 const START_PENDING_MS = 8000;
 
-function notePreview(note: Pick<NoteItem, "title" | "transcript" | "content">): string {
-  const raw = (note.transcript || note.content || "").replace(/\s+/g, " ").trim();
-  if (!raw || raw === (note.title || "").trim()) return "";
-  return raw;
+function openView(note: Pick<NoteItem, "enhanced_content">): NoteOpenView {
+  return hasMeetingSummary(note) ? "enhanced" : "transcript";
 }
 
 function noteTime(updatedAt: string, locale: string): string {
@@ -320,40 +325,70 @@ function MeetingsHome({ userName, onOpenNote, onOpenIntegrations }: MeetingsHome
                 </div>
                 <div className="relative z-0 overflow-clip rounded-2xl border border-default/70 bg-surface-primary/50 divide-y divide-default/60 dark:bg-surface-primary/60">
                   {group.items.map((note) => {
-                    const preview = notePreview(note);
+                    const preview = meetingNotePreview(note);
                     const live = isRecording && note.id === recordingNoteId;
+                    const summary = hasMeetingSummary(note);
+                    const open = (view: NoteOpenView) =>
+                      onOpenNote(note.id, note.folder_id, note.space_id, view);
                     return (
-                      <button
+                      <div
                         key={note.id}
-                        type="button"
-                        onClick={() => onOpenNote(note.id, note.folder_id, note.space_id)}
-                        className="flex w-full items-start gap-3 px-4 py-3 text-start transition-colors hover:bg-text-primary/4 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus/30"
+                        className="flex w-full items-start gap-3 px-4 py-3 transition-colors hover:bg-text-primary/4"
                       >
-                        <span className="w-16 shrink-0 pt-0.5 text-xs tabular-nums text-secondary">
-                          {noteTime(note.updated_at, locale)}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-2">
-                            {live && (
-                              <span className="relative flex h-1.5 w-1.5 shrink-0">
-                                <span className="absolute inline-flex h-full w-full animate-pulse rounded-full bg-green-solid opacity-75" />
-                                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-green-solid" />
+                        <button
+                          type="button"
+                          onClick={() => open(openView(note))}
+                          className="flex min-w-0 flex-1 items-start gap-3 text-start focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus/30"
+                        >
+                          <span className="w-16 shrink-0 pt-0.5 text-xs tabular-nums text-secondary">
+                            {noteTime(note.updated_at, locale)}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-2">
+                              {live && (
+                                <span className="relative flex h-1.5 w-1.5 shrink-0">
+                                  <span className="absolute inline-flex h-full w-full animate-pulse rounded-full bg-green-solid opacity-75" />
+                                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-green-solid" />
+                                </span>
+                              )}
+                              <span
+                                dir="auto"
+                                className="truncate text-sm font-medium text-primary"
+                              >
+                                {note.title || t("notes.list.untitled")}
+                              </span>
+                            </span>
+                            {preview && (
+                              <span
+                                dir="auto"
+                                className="mt-0.5 line-clamp-2 block text-sm text-primary/70"
+                              >
+                                {preview}
                               </span>
                             )}
-                            <span dir="auto" className="truncate text-sm font-medium text-primary">
-                              {note.title || t("notes.list.untitled")}
-                            </span>
                           </span>
-                          {preview && (
-                            <span
-                              dir="auto"
-                              className="mt-0.5 block truncate text-sm text-primary/70"
+                        </button>
+                        <span className="flex shrink-0 items-center gap-1 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => open("transcript")}
+                            className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs text-secondary hover:bg-text-primary/6 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus/30"
+                          >
+                            <MessageSquareText size={12} />
+                            {t("notes.editor.transcript")}
+                          </button>
+                          {summary && (
+                            <button
+                              type="button"
+                              onClick={() => open("enhanced")}
+                              className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs text-secondary hover:bg-text-primary/6 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus/30"
                             >
-                              {preview}
-                            </span>
+                              <Sparkles size={12} />
+                              {t("notes.editor.aiSummary")}
+                            </button>
                           )}
                         </span>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>

@@ -74,6 +74,13 @@
         "screenshareDescription": "Quanto spesso controllare una schermata condivisa. I fotogrammi invariati vengono saltati; un cambiamento reale viene salvato. Il valore predefinito è 5 secondi.",
         "fallback": "Usa lo schermo principale se non c'è una finestra della riunione",
         "fallbackDescription": "Se disattivato, una cattura viene saltata finché Teams, Zoom, Google Meet o Webex non ha una finestra."
+      },
+      "autoTitle": {
+        "title": "Auto-title notes",
+        "description": "Name a new recording from the calendar event it overlaps, or from the transcript when recording ends. A title you type is left as it is.",
+        "backfill": "Generate titles for untitled notes",
+        "backfillDescription": "Apply the same naming to untitled notes already on this device.",
+        "backfillDone": "Updated {{count}} notes"
       }
     }
   },
@@ -5171,9 +5178,19 @@
       "unnamedMember": "Compagno di squadra"
     }
   },
+  "homeMeetings": {
+    "startHint": "Records the meeting into a note, with speakers and screenshots.",
+    "recording": "Recording",
+    "openRecording": "Open the recording",
+    "recent": "Recent meetings",
+    "upcoming": "Upcoming",
+    "emptyTitle": "No meeting notes yet",
+    "emptyDescription": "Start a recording and the note shows up here."
+  },
   "sidebar": {
     "insights": "Statistiche",
     "home": "Home",
+    "dictations": "Dictations",
     "notes": "Note",
     "upload": "Carica",
     "dictionary": "Dizionario",

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useManagedScopeResolution } from "../../stores/enterpriseIdentityStore";
 import { ShieldCheck } from "../icons";
 import { EnterpriseAudioSettings } from "./EnterpriseAudioSettings";
@@ -13,6 +14,7 @@ import {
 import { usePolicyModeOptions, usePolicySnapshot } from "../../hooks/usePolicy";
 import { isModeAllowedByPolicy } from "../../stores/policyRules";
 import { requestSignIn } from "../../utils/requestSignIn";
+import { backfillUntitledNoteTitles } from "../../helpers/meetingAutoTitleClient";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { InferenceModeSelector, SettingsRow } from "../ui/SettingsSection";
@@ -126,6 +128,58 @@ function ScreenshotInterval({
         onChange={(event) => onChange(Number(event.target.value))}
       />
     </SettingsRow>
+  );
+}
+
+function MeetingAutoTitleSettings() {
+  const { t } = useTranslation();
+  const autoTitleNotes = useSettingsStore((s) => s.autoTitleNotes);
+  const setAutoTitleNotes = useSettingsStore((s) => s.setAutoTitleNotes);
+  const [busy, setBusy] = useState(false);
+  const [doneCount, setDoneCount] = useState<number | null>(null);
+
+  const backfill = async () => {
+    if (busy) return;
+    setBusy(true);
+    setDoneCount(null);
+    try {
+      setDoneCount(await backfillUntitledNoteTitles());
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <SettingsRow
+        label={t("settings.meeting.autoTitle.title")}
+        description={t("settings.meeting.autoTitle.description")}
+      >
+        <Toggle
+          ariaLabel={t("settings.meeting.autoTitle.title")}
+          checked={autoTitleNotes}
+          onChange={setAutoTitleNotes}
+        />
+      </SettingsRow>
+      <SettingsRow
+        label={t("settings.meeting.autoTitle.backfill")}
+        description={
+          doneCount == null
+            ? t("settings.meeting.autoTitle.backfillDescription")
+            : t("settings.meeting.autoTitle.backfillDone", { count: doneCount })
+        }
+      >
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void backfill()}
+          disabled={busy || !autoTitleNotes}
+        >
+          {busy ? t("controlPanel.loading") : t("settings.meeting.autoTitle.backfill")}
+        </Button>
+      </SettingsRow>
+    </>
   );
 }
 
@@ -456,6 +510,7 @@ export function MeetingTranscriptionPanel() {
       <MeetingSpeakerDetectionRow />
       <MeetingMicChannelRow />
       <MeetingEchoCancellationRow />
+      <MeetingAutoTitleSettings />
       <MeetingScreenshotSettings />
     </div>
   );

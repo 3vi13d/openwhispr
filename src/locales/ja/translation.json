@@ -74,6 +74,13 @@
         "screenshareDescription": "画面共有を確認する間隔です。変化のないフレームはスキップし、実際の変化は保存します。初期値は 5 秒。",
         "fallback": "会議ウィンドウがなければメインディスプレイを使う",
         "fallbackDescription": "オフのときは、Teams、Zoom、Google Meet、Webex のウィンドウが見つかるまでキャプチャしません。"
+      },
+      "autoTitle": {
+        "title": "Auto-title notes",
+        "description": "Name a new recording from the calendar event it overlaps, or from the transcript when recording ends. A title you type is left as it is.",
+        "backfill": "Generate titles for untitled notes",
+        "backfillDescription": "Apply the same naming to untitled notes already on this device.",
+        "backfillDone": "Updated {{count}} notes"
       }
     }
   },
@@ -5147,9 +5154,19 @@
       "unnamedMember": "チームメイト"
     }
   },
+  "homeMeetings": {
+    "startHint": "Records the meeting into a note, with speakers and screenshots.",
+    "recording": "Recording",
+    "openRecording": "Open the recording",
+    "recent": "Recent meetings",
+    "upcoming": "Upcoming",
+    "emptyTitle": "No meeting notes yet",
+    "emptyDescription": "Start a recording and the note shows up here."
+  },
   "sidebar": {
     "insights": "統計",
     "home": "ホーム",
+    "dictations": "Dictations",
     "notes": "ノート",
     "upload": "アップロード",
     "dictionary": "辞書",

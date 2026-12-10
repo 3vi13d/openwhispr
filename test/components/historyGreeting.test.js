@@ -34,11 +34,20 @@ async function mountHistoryView(t) {
         export function useTranslation() { return { t, i18n: { language: "en" } }; }
         export const initReactI18next = { type: "3rdParty", init() {} };
       `,
-      "/hooks/useUpcomingEvents": `
-        export const useUpcomingEvents = () => ({ events: [], isLoading: false, isConnected: false });
-      `,
-      "/UpcomingMeetings": `export default function UpcomingMeetings() { return null; }`,
       "/ui/DictationHotkeyHint": `export default function DictationHotkeyHint() { return null; }`,
+      "/hooks/useToneStylePrompt": `
+        export function useToneStylePrompt() {
+          return { showBanner: false, dialogOpen: false, setDialogOpen() {}, dismissBanner() {} };
+        }
+      `,
+      "/toneStyle/ToneStyleBanner": `export default function ToneStyleBanner() { return null; }`,
+      "/toneStyle/ToneStyleSetupDialog": `export default function ToneStyleSetupDialog() { return null; }`,
+      "/toneStyle/dictationCleanup": `export function turnOnDictationCleanup() {}`,
+      "/stores/settingsStore": `
+        export function useSettingsStore(selector) {
+          return selector({ dataRetentionEnabled: true });
+        }
+      `,
       "/ui/TranscriptionItem": `export default function TranscriptionItem() { return null; }`,
     },
   });
@@ -59,7 +68,6 @@ async function mountHistoryView(t) {
           deleteTranscription: noop,
           clearAllTranscriptions: noop,
           onOpenSettings: noop,
-          onOpenIntegrations: noop,
           onShowAudioInFolder: noop,
           onRetryTranscription: async () => {},
           showDiscarded: false,

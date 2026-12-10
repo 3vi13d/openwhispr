@@ -74,6 +74,13 @@
         "screenshareDescription": "多久检查一次共享屏幕。没有变化的画面会跳过，内容真正变化时会保存。默认 5 秒。",
         "fallback": "找不到会议窗口时使用主显示器",
         "fallbackDescription": "关闭后，在 Teams、Zoom、Google Meet 或 Webex 出现窗口之前会跳过截图。"
+      },
+      "autoTitle": {
+        "title": "Auto-title notes",
+        "description": "Name a new recording from the calendar event it overlaps, or from the transcript when recording ends. A title you type is left as it is.",
+        "backfill": "Generate titles for untitled notes",
+        "backfillDescription": "Apply the same naming to untitled notes already on this device.",
+        "backfillDone": "Updated {{count}} notes"
       }
     }
   },
@@ -5147,9 +5154,19 @@
       "unnamedMember": "团队成员"
     }
   },
+  "homeMeetings": {
+    "startHint": "Records the meeting into a note, with speakers and screenshots.",
+    "recording": "Recording",
+    "openRecording": "Open the recording",
+    "recent": "Recent meetings",
+    "upcoming": "Upcoming",
+    "emptyTitle": "No meeting notes yet",
+    "emptyDescription": "Start a recording and the note shows up here."
+  },
   "sidebar": {
     "insights": "统计",
     "home": "首页",
+    "dictations": "Dictations",
     "notes": "笔记",
     "upload": "上传",
     "dictionary": "词典",

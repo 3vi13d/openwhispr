@@ -9838,6 +9838,51 @@ class DatabaseManager {
     }
   }
 
+  // Events that could name a recording at `atMs`: underway, starting within
+  // 5 minutes, or started within the last 10 minutes. The picker ranks them.
+  getCalendarEventsForTitle(atMs) {
+    try {
+      if (!this.db) throw new Error("Database not initialized");
+      const at = new Date(Number(atMs) || Date.now()).toISOString();
+      const scope = this._calendarEventScope();
+      return this.db
+        .prepare(
+          dedupedEventsQuery(
+            `is_all_day = 0 AND status IN ('confirmed', 'tentative')
+             AND datetime(start_time) <= datetime(?, '+5 minutes')
+             AND datetime(end_time) > datetime(?, '-10 minutes')
+             AND ${scope.sql}`
+          )
+        )
+        .all(at, at, ...scope.params)
+        .filter((event) => event.self_response_status !== "declined")
+        .map(stripDedupeColumn);
+    } catch (error) {
+      debugLogger.error("Error getting events for a note title", { error: error.message }, "gcal");
+      throw error;
+    }
+  }
+
+  listDefaultTitledNotes(limit = 200) {
+    try {
+      if (!this.db) throw new Error("Database not initialized");
+      const accountScope = this._accountScopeCondition("notes");
+      const cap = Math.min(Math.max(Number(limit) || 200, 1), 500);
+      return this.db
+        .prepare(
+          `SELECT * FROM notes
+           WHERE deleted_at IS NULL AND ${accountScope.sql}
+             AND lower(trim(title)) IN ('', 'untitled note', 'new note', 'untitled')
+           ORDER BY datetime(created_at) DESC
+           LIMIT ?`
+        )
+        .all(...accountScope.params, cap);
+    } catch (error) {
+      debugLogger.error("Error listing untitled notes", { error: error.message }, "notes");
+      throw error;
+    }
+  }
+
   searchNotes(query, limit = 50, spaceId = null, folderId = null, spaceIds = null) {
     try {
       if (!this.db) throw new Error("Database not initialized");

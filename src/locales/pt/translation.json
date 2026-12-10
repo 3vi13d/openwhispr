@@ -74,6 +74,13 @@
         "screenshareDescription": "De quanto em quanto tempo verificar um ecrã partilhado. Fotogramas iguais são ignorados; uma mudança real é guardada. A predefinição é 5 segundos.",
         "fallback": "Usar o ecrã principal se não houver janela da reunião",
         "fallbackDescription": "Se desligado, uma captura é ignorada até o Teams, Zoom, Google Meet ou Webex ter uma janela."
+      },
+      "autoTitle": {
+        "title": "Auto-title notes",
+        "description": "Name a new recording from the calendar event it overlaps, or from the transcript when recording ends. A title you type is left as it is.",
+        "backfill": "Generate titles for untitled notes",
+        "backfillDescription": "Apply the same naming to untitled notes already on this device.",
+        "backfillDone": "Updated {{count}} notes"
       }
     }
   },
@@ -5177,9 +5184,19 @@
       "unnamedMember": "Colega de equipe"
     }
   },
+  "homeMeetings": {
+    "startHint": "Records the meeting into a note, with speakers and screenshots.",
+    "recording": "Recording",
+    "openRecording": "Open the recording",
+    "recent": "Recent meetings",
+    "upcoming": "Upcoming",
+    "emptyTitle": "No meeting notes yet",
+    "emptyDescription": "Start a recording and the note shows up here."
+  },
   "sidebar": {
     "insights": "Estatísticas",
     "home": "Início",
+    "dictations": "Dictations",
     "notes": "Notas",
     "upload": "Enviar",
     "dictionary": "Dicionário",

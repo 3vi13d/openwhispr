@@ -13,8 +13,6 @@ import historyEmptyLight from "../assets/empty-states/home-history-light.svg";
 import historyEmptyDark from "../assets/empty-states/home-history-dark.svg";
 import type { TranscriptionItem as TranscriptionItemType } from "../types/electron";
 import { formatDateGroup } from "../utils/dateFormatting";
-import { useUpcomingEvents } from "../hooks/useUpcomingEvents";
-import UpcomingMeetings from "./UpcomingMeetings";
 import { useSettingsStore } from "../stores/settingsStore";
 import { effectiveLocalHistoryEnabled } from "../stores/policyRules";
 import { usePolicyStore } from "../stores/policyStore";
@@ -34,7 +32,6 @@ interface HistoryViewProps {
   deleteTranscription: (id: number) => void;
   clearAllTranscriptions: () => void;
   onOpenSettings: (section?: string) => void;
-  onOpenIntegrations: () => void;
   onShowAudioInFolder: (id: number) => void;
   onRetryTranscription: (id: number, options?: { isRecover?: boolean }) => Promise<void>;
   showDiscarded: boolean;
@@ -53,7 +50,6 @@ function HistoryView({
   deleteTranscription,
   clearAllTranscriptions,
   onOpenSettings,
-  onOpenIntegrations,
   onShowAudioInFolder,
   onRetryTranscription,
   showDiscarded,
@@ -66,7 +62,6 @@ function HistoryView({
   const dataRetentionEnabled = usePolicyStore((policyState) =>
     effectiveLocalHistoryEnabled(policyState, personalDataRetentionEnabled)
   );
-  const { events, isLoading: eventsLoading, isConnected } = useUpcomingEvents();
   const toneStylePrompt = useToneStylePrompt();
   const firstName = userName?.trim().split(/\s+/)[0];
   const hasHistory = history.length > 0;
@@ -174,89 +169,74 @@ function HistoryView({
         </div>
       )}
 
-      <div className="flex gap-8">
-        <div className="min-w-0 flex-1">
-          {!dataRetentionEnabled && (
-            <div className="mb-3 rounded-lg border border-amber bg-amber-surface px-3.5 py-2.5 flex items-center gap-2.5">
-              <span className="text-amber shrink-0 text-sm">⊘</span>
-              <p className="text-xs text-amber leading-relaxed">
-                {t("controlPanel.history.dataRetentionDisabled")}
-              </p>
-            </div>
-          )}
-          {isLoading && history.length === 0 ? (
-            <div className="rounded-2xl border border-default/70 bg-surface-primary/50 dark:bg-surface-primary/60">
-              <div className="flex items-center justify-center gap-2 py-10">
-                <Loader2 size={14} className="animate-spin text-brand-solid" />
-                <span className="text-sm text-secondary">{t("controlPanel.loading")}</span>
+      {!dataRetentionEnabled && (
+        <div className="mb-3 rounded-lg border border-amber bg-amber-surface px-3.5 py-2.5 flex items-center gap-2.5">
+          <span className="text-amber shrink-0 text-sm">⊘</span>
+          <p className="text-xs text-amber leading-relaxed">
+            {t("controlPanel.history.dataRetentionDisabled")}
+          </p>
+        </div>
+      )}
+      {isLoading && history.length === 0 ? (
+        <div className="rounded-2xl border border-default/70 bg-surface-primary/50 dark:bg-surface-primary/60">
+          <div className="flex items-center justify-center gap-2 py-10">
+            <Loader2 size={14} className="animate-spin text-brand-solid" />
+            <span className="text-sm text-secondary">{t("controlPanel.loading")}</span>
+          </div>
+        </div>
+      ) : history.length === 0 ? (
+        <div className="flex min-h-72 flex-col items-center px-4 pt-6 text-center">
+          <ThemedEmptyIllustration
+            light={historyEmptyLight}
+            dark={historyEmptyDark}
+            width={560}
+            height={102}
+            className="[mask-image:linear-gradient(to_right,transparent,black_20%,black_80%,transparent)]"
+          />
+          <h2 className="mt-6 text-lg font-semibold text-primary">
+            {t("controlPanel.history.empty")}
+          </h2>
+          <p className="mt-2 max-w-md text-sm text-secondary">
+            {t("controlPanel.history.emptyDescription")}
+          </p>
+          <DictationHotkeyHint hotkey={hotkey} className="mt-2" />
+        </div>
+      ) : (
+        <div className="group">
+          {groupedHistory.map((group, index) => (
+            <div key={group.label} className={index > 0 ? "mt-6" : ""}>
+              <div className="sticky -top-1 z-10 -mx-6 px-6 pt-2 pb-2.5 bg-surface-primary flex items-center justify-between">
+                <span className="text-sm text-secondary">{group.label}</span>
+                {index === 0 && (
+                  <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+                    {discardedToggle}
+                    <button
+                      onClick={clearAllTranscriptions}
+                      className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-secondary/70 hover:!text-red hover:!bg-red-solid/8 dark:hover:!bg-red-solid/10 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus/30 transition-all duration-200"
+                    >
+                      <Trash2 size={11} />
+                      <span>{t("controlPanel.history.clearAll")}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="relative z-0 overflow-clip rounded-2xl border border-default/70 bg-surface-primary/50 divide-y divide-default/60 dark:bg-surface-primary/60">
+                {group.items.map((item) => (
+                  <TranscriptionItem
+                    key={item.id}
+                    item={item}
+                    onCopy={copyToClipboard}
+                    onDelete={deleteTranscription}
+                    onShowAudioInFolder={onShowAudioInFolder}
+                    onRetryTranscription={onRetryTranscription}
+                    onOpenSettings={(section) => onOpenSettings(section ?? "transcription")}
+                  />
+                ))}
               </div>
             </div>
-          ) : history.length === 0 ? (
-            <div className="flex min-h-72 flex-col items-center px-4 pt-6 text-center">
-              <ThemedEmptyIllustration
-                light={historyEmptyLight}
-                dark={historyEmptyDark}
-                width={560}
-                height={102}
-                className="[mask-image:linear-gradient(to_right,transparent,black_20%,black_80%,transparent)]"
-              />
-              <h2 className="mt-6 text-lg font-semibold text-primary">
-                {t("controlPanel.history.empty")}
-              </h2>
-              <p className="mt-2 max-w-md text-sm text-secondary">
-                {t("controlPanel.history.emptyDescription")}
-              </p>
-              <DictationHotkeyHint hotkey={hotkey} className="mt-2" />
-            </div>
-          ) : (
-            <div className="group">
-              {groupedHistory.map((group, index) => (
-                <div key={group.label} className={index > 0 ? "mt-6" : ""}>
-                  <div className="sticky -top-1 z-10 -mx-6 px-6 pt-2 pb-2.5 bg-surface-primary flex items-center justify-between">
-                    <span className="text-sm text-secondary">{group.label}</span>
-                    {index === 0 && (
-                      <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-                        {discardedToggle}
-                        <button
-                          onClick={clearAllTranscriptions}
-                          className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-secondary/70 hover:!text-red hover:!bg-red-solid/8 dark:hover:!bg-red-solid/10 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus/30 transition-all duration-200"
-                        >
-                          <Trash2 size={11} />
-                          <span>{t("controlPanel.history.clearAll")}</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <div className="relative z-0 overflow-clip rounded-2xl border border-default/70 bg-surface-primary/50 divide-y divide-default/60 dark:bg-surface-primary/60">
-                    {group.items.map((item) => (
-                      <TranscriptionItem
-                        key={item.id}
-                        item={item}
-                        onCopy={copyToClipboard}
-                        onDelete={deleteTranscription}
-                        onShowAudioInFolder={onShowAudioInFolder}
-                        onRetryTranscription={onRetryTranscription}
-                        onOpenSettings={(section) => onOpenSettings(section ?? "transcription")}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          ))}
         </div>
-
-        {/* With history, drop the day cards by one date row (pt-2 + text-sm line + pb-2.5) so
-            the first one lines up with the first transcription. */}
-        <div className={cn("hidden w-80 shrink-0 md:block", history.length > 0 && "pt-[2.375rem]")}>
-          <UpcomingMeetings
-            events={events}
-            isLoading={eventsLoading}
-            isConnected={isConnected}
-            onConnectCalendar={onOpenIntegrations}
-          />
-        </div>
-      </div>
+      )}
     </div>
   );
 }

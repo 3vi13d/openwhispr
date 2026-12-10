@@ -74,6 +74,13 @@
         "screenshareDescription": "多久檢查一次分享畫面。沒有變化的畫面會略過，內容真正變化時會儲存。預設 5 秒。",
         "fallback": "找不到會議視窗時使用主顯示器",
         "fallbackDescription": "關閉後，在 Teams、Zoom、Google Meet 或 Webex 出現視窗之前會略過截圖。"
+      },
+      "autoTitle": {
+        "title": "Auto-title notes",
+        "description": "Name a new recording from the calendar event it overlaps, or from the transcript when recording ends. A title you type is left as it is.",
+        "backfill": "Generate titles for untitled notes",
+        "backfillDescription": "Apply the same naming to untitled notes already on this device.",
+        "backfillDone": "Updated {{count}} notes"
       }
     }
   },
@@ -5147,9 +5154,19 @@
       "unnamedMember": "團隊成員"
     }
   },
+  "homeMeetings": {
+    "startHint": "Records the meeting into a note, with speakers and screenshots.",
+    "recording": "Recording",
+    "openRecording": "Open the recording",
+    "recent": "Recent meetings",
+    "upcoming": "Upcoming",
+    "emptyTitle": "No meeting notes yet",
+    "emptyDescription": "Start a recording and the note shows up here."
+  },
   "sidebar": {
     "insights": "統計",
     "home": "首頁",
+    "dictations": "Dictations",
     "notes": "筆記",
     "upload": "上傳",
     "dictionary": "字典",

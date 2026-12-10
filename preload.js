@@ -311,6 +311,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getNote: (id) => ipcRenderer.invoke("db-get-note", id),
   getNotes: (noteType, limit, folderId, spaceId, spaceIds) =>
     ipcRenderer.invoke("db-get-notes", noteType, limit, folderId, spaceId, spaceIds),
+  listUntitledNotes: () => ipcRenderer.invoke("db-list-untitled-notes"),
+  applyRecordingCalendarTitle: (noteId, atMs) =>
+    ipcRenderer.invoke("db-apply-recording-calendar-title", noteId, atMs),
+  applyRecordingGeneratedTitle: (noteId, title) =>
+    ipcRenderer.invoke("db-apply-recording-generated-title", noteId, title),
   getSpaceNotes: (spaceId, limit) => ipcRenderer.invoke("db-get-space-notes", spaceId, limit),
   updateNote: (id, updates, options) => ipcRenderer.invoke("db-update-note", id, updates, options),
   getNoteUndos: () => ipcRenderer.invoke("db-get-note-undos"),
@@ -1762,6 +1767,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("meeting-set-speaker-diarization-enabled", { enabled }),
   setMeetingScreenshotSettings: (settings) =>
     ipcRenderer.invoke("meeting-set-screenshot-settings", settings),
+  setAutoTitleNotes: (enabled) => ipcRenderer.invoke("meeting-set-auto-title-notes", enabled),
   setMeetingSessionSpeakerConfig: (config) =>
     ipcRenderer.invoke("meeting-set-session-speaker-config", config),
   getWhisperVadConfig: () => ipcRenderer.invoke("whisper-vad-get-config"),

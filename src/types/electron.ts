@@ -2364,6 +2364,15 @@ declare global {
         spaceId?: number | null,
         spaceIds?: number[] | null
       ) => Promise<NoteItem[]>;
+      listUntitledNotes?: () => Promise<NoteItem[]>;
+      applyRecordingCalendarTitle?: (
+        noteId: number,
+        atMs: number
+      ) => Promise<{ applied: boolean; title?: string; reason?: string }>;
+      applyRecordingGeneratedTitle?: (
+        noteId: number,
+        title: string
+      ) => Promise<{ applied: boolean; title?: string; reason?: string }>;
       getSpaceNotes: (spaceId: number, limit?: number) => Promise<NoteItem[]>;
       updateNote: (
         id: number,
@@ -4646,6 +4655,7 @@ declare global {
       setSpeakerDiarizationEnabled?: (
         enabled: boolean
       ) => Promise<{ success: boolean; error?: string }>;
+      setAutoTitleNotes?: (enabled: boolean) => Promise<{ success: boolean }>;
       setMeetingScreenshotSettings?: (settings: {
         enabled: boolean;
         fallbackToDisplay: boolean;

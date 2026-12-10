@@ -241,6 +241,43 @@ test("a meeting app appearing asks the mic detector to re-evaluate unattributed 
 
 // The bare {} databaseManager is the assertion that no note was created: reaching
 // the note path at all would throw on getActiveEvents.
+test("a manual start links the calendar event that overlaps now", async () => {
+  const { engine, meetingNavigations } = createEngine();
+  const now = Date.parse("2026-12-10T18:00:00.000Z");
+  engine._now = () => now;
+  const db = createJoinDatabase(null);
+  const events = [
+    {
+      id: "later",
+      summary: "Later",
+      start_time: new Date(now + 4 * 60 * 1000).toISOString(),
+      end_time: new Date(now + 40 * 60 * 1000).toISOString(),
+      is_all_day: 0,
+      status: "confirmed",
+      self_response_status: "accepted",
+    },
+    {
+      id: "standup",
+      summary: "Standup",
+      start_time: new Date(now - 2 * 60 * 1000).toISOString(),
+      end_time: new Date(now + 30 * 60 * 1000).toISOString(),
+      is_all_day: 0,
+      status: "confirmed",
+      self_response_status: "accepted",
+    },
+  ];
+  engine.databaseManager = {
+    ...db.databaseManager,
+    getCalendarEventsForTitle: () => events,
+    getCalendarEventById: (id) => events.find((event) => event.id === id),
+  };
+
+  await engine.startManualMeeting();
+
+  assert.deepEqual(db.saved, ["Standup"]);
+  assert.equal(meetingNavigations[0].event.id, "standup");
+});
+
 test("a manual meeting start during a live recording surfaces that note, not a new one", async () => {
   const { engine, noteNavigations } = createEngine();
   engine._recordingSession = { sessionId: "s1", noteId: 42 };

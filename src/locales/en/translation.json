@@ -74,6 +74,13 @@
         "screenshareDescription": "How often to check a shared screen. Unchanged frames are skipped; a real change is saved. Default is 5 seconds.",
         "fallback": "Use the main display if no meeting window is found",
         "fallbackDescription": "When off, a capture is skipped until Teams, Zoom, Google Meet, or Webex has a window."
+      },
+      "autoTitle": {
+        "title": "Auto-title notes",
+        "description": "Name a new recording from the calendar event it overlaps, or from the transcript when recording ends. A title you type is left as it is.",
+        "backfill": "Generate titles for untitled notes",
+        "backfillDescription": "Apply the same naming to untitled notes already on this device.",
+        "backfillDone": "Updated {{count}} notes"
       }
     }
   },
@@ -3903,8 +3910,18 @@
       "chooseModel": "Choose a local model"
     }
   },
+  "homeMeetings": {
+    "startHint": "Records the meeting into a note, with speakers and screenshots.",
+    "recording": "Recording",
+    "openRecording": "Open the recording",
+    "recent": "Recent meetings",
+    "upcoming": "Upcoming",
+    "emptyTitle": "No meeting notes yet",
+    "emptyDescription": "Start a recording and the note shows up here."
+  },
   "sidebar": {
     "home": "Home",
+    "dictations": "Dictations",
     "insights": "Insights",
     "notes": "Notes",
     "upload": "Upload",

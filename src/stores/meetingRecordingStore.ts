@@ -1734,6 +1734,16 @@ async function startRecordingAttempt(
         micInput2Suggested: false,
       });
       void captureRecordingOwner(args.noteId);
+      if (args.noteId != null) {
+        void import("../helpers/meetingAutoTitleClient")
+          .then(async ({ linkCalendarTitleOnStart }) => {
+            const title = await linkCalendarTitleOnStart(args.noteId);
+            if (title && useMeetingRecordingStore.getState().recordingNoteId === args.noteId) {
+              useMeetingRecordingStore.setState({ recordingNoteTitle: title });
+            }
+          })
+          .catch(() => {});
+      }
 
       isRecordingFlag = true;
       return true;
@@ -3285,6 +3295,15 @@ export async function stopRecording(
       const latestSegments = useMeetingRecordingStore.getState().segments;
       if (!stopTranscript && latestSegments !== settledSegments && latestSegments.length > 0) {
         await persistTranscript(serializeTranscriptSegments(latestSegments));
+      }
+
+      if (recordingNoteId != null && !stopWriteFailed) {
+        const recordedAt = useMeetingRecordingStore.getState().recordingStartedAt ?? Date.now();
+        void import("../helpers/meetingAutoTitleClient")
+          .then(({ autoTitleAfterRecording }) =>
+            autoTitleAfterRecording(recordingNoteId, recordedAt)
+          )
+          .catch(() => {});
       }
 
       if (

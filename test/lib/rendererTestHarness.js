@@ -455,6 +455,16 @@ async function createRendererServer(
       ssr: noExternal ? { noExternal } : undefined,
       plugins: [
         {
+          // Vite 8's SSR runner evals this CJS module as ESM, so `module` is
+          // missing. The object is already a named export list.
+          name: "renderer-test-screenshot-plan-esm",
+          transform(code, id) {
+            if (!id.endsWith("/helpers/meetingScreenshotPlan.js")) return null;
+            if (!code.includes("module.exports")) return null;
+            return code.replace("module.exports =", "export");
+          },
+        },
+        {
           name: "renderer-test-module-mocks",
           enforce: "pre",
           resolveId(source) {

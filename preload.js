@@ -1768,6 +1768,23 @@ contextBridge.exposeInMainWorld("electronAPI", {
   setMeetingScreenshotSettings: (settings) =>
     ipcRenderer.invoke("meeting-set-screenshot-settings", settings),
   setAutoTitleNotes: (enabled) => ipcRenderer.invoke("meeting-set-auto-title-notes", enabled),
+  setShowFloatingRecordingIndicator: (enabled) =>
+    ipcRenderer.invoke("recording-indicator-set-enabled", enabled),
+  syncRecordingIndicatorMeta: (meta) => ipcRenderer.send("recording-indicator-sync-meta", meta),
+  getRecordingIndicatorState: () => ipcRenderer.invoke("recording-indicator-state"),
+  recordingIndicatorReady: () => ipcRenderer.send("recording-indicator-ready"),
+  recordingIndicatorSetExpanded: (expanded) =>
+    ipcRenderer.send("recording-indicator-expanded", expanded),
+  recordingIndicatorDrag: (dragging) => ipcRenderer.send("recording-indicator-drag", dragging),
+  recordingIndicatorAction: (action) => ipcRenderer.send("recording-indicator-action", action),
+  onRecordingIndicatorState: registerListener(
+    "recording-indicator-state",
+    (callback) => (_event, data) => callback(data)
+  ),
+  onRecordingIndicatorLevel: registerListener(
+    "recording-indicator-level",
+    (callback) => (_event, data) => callback(data)
+  ),
   setMeetingSessionSpeakerConfig: (config) =>
     ipcRenderer.invoke("meeting-set-session-speaker-config", config),
   getWhisperVadConfig: () => ipcRenderer.invoke("whisper-vad-get-config"),

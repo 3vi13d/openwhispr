@@ -49,6 +49,11 @@ function loadWindowManager() {
     "./externalUrlOpener": {},
     "./hotkeyManager": Stub,
     "./dragManager": Stub,
+    "./recordingIndicatorWindow": {
+      RecordingIndicatorWindow: class {
+        end() {}
+      },
+    },
     "./mainWindowPlacementCoordinator": class {
       cancelPending() {}
     },

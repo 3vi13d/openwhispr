@@ -1116,7 +1116,11 @@ class IPCHandlers {
     this.meetingScreenshotSettings = normalizeMeetingScreenshotSettings({});
     this.meetingScreenshotCapture = createMacMeetingScreenshotCapture({
       getSettings: () => this.meetingScreenshotSettings,
-      insertRow: (row) => this.databaseManager.insertMeetingScreenshot(row),
+      insertRow: (row) => {
+        const result = this.databaseManager.insertMeetingScreenshot(row);
+        this.windowManager?.recordingIndicator?.noteScreenshot();
+        return result;
+      },
       userDataDir: () => app.getPath("userData"),
     });
     this.stopMeetingScreenshotsForQuit = () => this.meetingScreenshotCapture.stop();
@@ -13338,6 +13342,17 @@ class IPCHandlers {
       capturedAt = null,
       receivedAt = null
     ) => {
+      let precomputedStats = null;
+      const indicator = this.windowManager?.recordingIndicator;
+      if (
+        indicator?.wantsLevels &&
+        !synthetic &&
+        buffer?.length >= 2 &&
+        (source === "mic" || source === "system")
+      ) {
+        precomputedStats = computeChunkStats(buffer);
+        indicator.noteLevel(source, precomputedStats.rms);
+      }
       if (meetingLocalMode) {
         // Local STT timestamps each batch with wall time, not a sample cursor.
         // Large synthetic gaps would dilute speech and inflate the next batch.
@@ -13356,7 +13371,7 @@ class IPCHandlers {
 
       let outbound = buffer;
       if (source === "mic" && buffer.length >= 2) {
-        const { rms, peak, sampleCount } = computeChunkStats(buffer);
+        const { rms, peak, sampleCount } = precomputedStats || computeChunkStats(buffer);
         const at = capturedAt ?? Date.now();
         // Evaluated eagerly (as before) because the stats log reports it.
         const systemSpeaking = meetingEchoLeakDetector.isSystemSpeaking(
@@ -15593,6 +15608,12 @@ class IPCHandlers {
       },
       onLimitReached: () => this.windowManager.sendToControlPanel("meeting-limit-reached"),
     });
+
+    if (this.windowManager?.recordingIndicator) {
+      this.windowManager.recordingIndicator.onStop = (sessionId) => {
+        void stopMeetingTranscription(sessionId, "user");
+      };
+    }
 
     const meetingTranscriptionLifecycle = createMeetingTranscriptionLifecycle({
       onOwnerLost: (sessionId) => {
@@ -19245,6 +19266,30 @@ class IPCHandlers {
         this.meetingDetectionEngine.autoTitleNotes = enabled !== false;
       return { success: true };
     });
+
+    const indicator = () => this.windowManager?.recordingIndicator;
+    ipcMain.handle("recording-indicator-set-enabled", async (_event, enabled) => {
+      indicator()?.setEnabled(enabled);
+      return { success: true };
+    });
+    ipcMain.on("recording-indicator-sync-meta", (_event, meta) => {
+      if (!meta || typeof meta !== "object") return;
+      indicator()?.updateMeta(meta);
+    });
+    ipcMain.handle(
+      "recording-indicator-state",
+      (event) => indicator()?.stateFor(event) ?? { recording: false }
+    );
+    ipcMain.on("recording-indicator-ready", (event) => indicator()?.markReady(event));
+    ipcMain.on("recording-indicator-expanded", (event, expanded) =>
+      indicator()?.setExpanded(event, expanded)
+    );
+    ipcMain.on("recording-indicator-drag", (event, dragging) =>
+      indicator()?.setDragging(event, dragging)
+    );
+    ipcMain.on("recording-indicator-action", (event, action) =>
+      indicator()?.handleAction(event, action)
+    );
 
     ipcMain.handle("meeting-set-screenshot-settings", async (_event, payload) => {
       try {

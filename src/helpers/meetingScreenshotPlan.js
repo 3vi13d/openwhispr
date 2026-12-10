@@ -173,6 +173,10 @@ function meetingAppOf(window) {
   return null;
 }
 
+function isRecordingIndicatorTitle(title) {
+  return title === "OpenWhispr Recording";
+}
+
 function isOwnWindow(window, ownPid) {
   if (ownPid != null && Number(window?.ownerPid) === Number(ownPid) && Number(ownPid) !== 0) {
     return true;
@@ -200,6 +204,7 @@ function selectMeetingCaptureTarget(
     if (Number.isFinite(Number(window.layer)) && Number(window.layer) > 0) continue;
     if (!isCaptureSized(window)) continue;
     if (isOwnWindow(window, ownPid)) continue;
+    if (isRecordingIndicatorTitle(window.title)) continue;
     const app = meetingAppOf(window);
     if (!app) continue;
     if (!Number(window.windowId)) continue;

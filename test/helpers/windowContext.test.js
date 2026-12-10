@@ -62,3 +62,17 @@ test("the agent window is neither the control panel nor the dictation panel", as
   assert.equal(isAgentWindow(), false);
   assert.equal(isDictationPanelWindow(), true);
 });
+
+test("the recording indicator is neither the control panel nor the dictation panel", async (t) => {
+  const originalWindow = globalThis.window;
+  t.after(() => {
+    globalThis.window = originalWindow;
+  });
+  globalThis.window = { location: { pathname: "/", search: "?recordingIndicator=true" } };
+
+  const { isRecordingIndicatorWindow, isControlPanelWindow, isDictationPanelWindow } = await load();
+
+  assert.equal(isRecordingIndicatorWindow(), true);
+  assert.equal(isControlPanelWindow(), false);
+  assert.equal(isDictationPanelWindow(), false);
+});

@@ -81,6 +81,15 @@
         "backfill": "Generate titles for untitled notes",
         "backfillDescription": "Apply the same naming to untitled notes already on this device.",
         "backfillDone": "Updated {{count}} notes"
+      },
+      "floatingIndicator": {
+        "title": "Show floating recording indicator",
+        "description": "While a note is recording, show a small pill that stays on top of other windows. It sits still during silence and moves only while speech is heard.",
+        "stop": "Stop",
+        "openNote": "Open note",
+        "hide": "Hide for this recording",
+        "screenshots": "{{count}} screenshots",
+        "recording": "Recording"
       }
     }
   },

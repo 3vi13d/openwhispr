@@ -127,6 +127,7 @@ import {
 } from "../utils/chineseScript";
 import { getAgentName } from "../utils/agentName";
 import HistoryView from "./HistoryView";
+import MeetingsHome from "./MeetingsHome";
 import BackgroundActionToastListener from "./notes/BackgroundActionToastListener";
 import AssistantNoteUndoListener from "./notes/AssistantNoteUndoListener";
 import { assertValidCleanupOutput } from "../utils/cleanupOutput";
@@ -1346,7 +1347,7 @@ export default function ControlPanel({
             setActiveView("personal-notes");
           }}
           onTranscriptSelect={() => {
-            setActiveView("home");
+            setActiveView("dictations");
           }}
         />
       </Suspense>
@@ -1506,6 +1507,13 @@ export default function ControlPanel({
                 visible={activeView === "home"}
               />
               {activeView === "home" && (
+                <MeetingsHome
+                  userName={user?.name}
+                  onOpenNote={openNoteInNotes}
+                  onOpenIntegrations={openCalendarIntegrations}
+                />
+              )}
+              {activeView === "dictations" && (
                 <HistoryView
                   history={history}
                   isLoading={isLoading}
@@ -1522,7 +1530,6 @@ export default function ControlPanel({
                   onToggleDiscarded={toggleShowDiscarded}
                   userName={user?.name}
                   onOpenSettings={openSettings}
-                  onOpenIntegrations={openCalendarIntegrations}
                 />
               )}
               {activeView === "insights" && (

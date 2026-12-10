@@ -5171,9 +5171,19 @@
       "unnamedMember": "Compagno di squadra"
     }
   },
+  "homeMeetings": {
+    "startHint": "Records the meeting into a note, with speakers and screenshots.",
+    "recording": "Recording",
+    "openRecording": "Open the recording",
+    "recent": "Recent meetings",
+    "upcoming": "Upcoming",
+    "emptyTitle": "No meeting notes yet",
+    "emptyDescription": "Start a recording and the note shows up here."
+  },
   "sidebar": {
     "insights": "Statistiche",
     "home": "Home",
+    "dictations": "Dictations",
     "notes": "Note",
     "upload": "Carica",
     "dictionary": "Dizionario",

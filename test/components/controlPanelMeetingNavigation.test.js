@@ -60,6 +60,7 @@ const MOCKS = {
   "./ControlPanelSidebar": NULL_COMPONENT,
   "./ControlPanelTopBar": "export default (props) => props.actions ?? null;",
   "./HistoryView": NULL_COMPONENT,
+  "./MeetingsHome": NULL_COMPONENT,
   "./MeetingRecordingMount": NULL_COMPONENT,
   "./notes/MeetingRecordingPill": NULL_COMPONENT,
   "./notes/NewNoteMenu": `
@@ -492,6 +493,13 @@ test("History retry cleans Sarvam's English output and translates it back to a H
       },
     },
     {
+      "./ControlPanelSidebar": `
+        import { useEffect } from "react";
+        export default function Sidebar(props) {
+          useEffect(() => { props.onViewChange("dictations"); }, []);
+          return null;
+        }
+      `,
       "./HistoryView":
         "export default (props) => { globalThis.__historyRetry = props.onRetryTranscription; return null; };",
       "/services/ReasoningService":

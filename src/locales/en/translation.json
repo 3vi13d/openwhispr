@@ -3903,8 +3903,18 @@
       "chooseModel": "Choose a local model"
     }
   },
+  "homeMeetings": {
+    "startHint": "Records the meeting into a note, with speakers and screenshots.",
+    "recording": "Recording",
+    "openRecording": "Open the recording",
+    "recent": "Recent meetings",
+    "upcoming": "Upcoming",
+    "emptyTitle": "No meeting notes yet",
+    "emptyDescription": "Start a recording and the note shows up here."
+  },
   "sidebar": {
     "home": "Home",
+    "dictations": "Dictations",
     "insights": "Insights",
     "notes": "Notes",
     "upload": "Upload",

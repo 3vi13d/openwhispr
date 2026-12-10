@@ -4047,9 +4047,19 @@
       "unnamedMember": "Coéquipier"
     }
   },
+  "homeMeetings": {
+    "startHint": "Records the meeting into a note, with speakers and screenshots.",
+    "recording": "Recording",
+    "openRecording": "Open the recording",
+    "recent": "Recent meetings",
+    "upcoming": "Upcoming",
+    "emptyTitle": "No meeting notes yet",
+    "emptyDescription": "Start a recording and the note shows up here."
+  },
   "sidebar": {
     "insights": "Statistiques",
     "home": "Accueil",
+    "dictations": "Dictations",
     "notes": "Notes",
     "upload": "Importer",
     "dictionary": "Dictionnaire",

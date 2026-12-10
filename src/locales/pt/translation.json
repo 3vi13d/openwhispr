@@ -5177,9 +5177,19 @@
       "unnamedMember": "Colega de equipe"
     }
   },
+  "homeMeetings": {
+    "startHint": "Records the meeting into a note, with speakers and screenshots.",
+    "recording": "Recording",
+    "openRecording": "Open the recording",
+    "recent": "Recent meetings",
+    "upcoming": "Upcoming",
+    "emptyTitle": "No meeting notes yet",
+    "emptyDescription": "Start a recording and the note shows up here."
+  },
   "sidebar": {
     "insights": "Estatísticas",
     "home": "Início",
+    "dictations": "Dictations",
     "notes": "Notas",
     "upload": "Enviar",
     "dictionary": "Dicionário",

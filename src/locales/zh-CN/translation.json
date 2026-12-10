@@ -5147,9 +5147,19 @@
       "unnamedMember": "团队成员"
     }
   },
+  "homeMeetings": {
+    "startHint": "Records the meeting into a note, with speakers and screenshots.",
+    "recording": "Recording",
+    "openRecording": "Open the recording",
+    "recent": "Recent meetings",
+    "upcoming": "Upcoming",
+    "emptyTitle": "No meeting notes yet",
+    "emptyDescription": "Start a recording and the note shows up here."
+  },
   "sidebar": {
     "insights": "统计",
     "home": "首页",
+    "dictations": "Dictations",
     "notes": "笔记",
     "upload": "上传",
     "dictionary": "词典",

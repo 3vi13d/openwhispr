@@ -5147,9 +5147,19 @@
       "unnamedMember": "チームメイト"
     }
   },
+  "homeMeetings": {
+    "startHint": "Records the meeting into a note, with speakers and screenshots.",
+    "recording": "Recording",
+    "openRecording": "Open the recording",
+    "recent": "Recent meetings",
+    "upcoming": "Upcoming",
+    "emptyTitle": "No meeting notes yet",
+    "emptyDescription": "Start a recording and the note shows up here."
+  },
   "sidebar": {
     "insights": "統計",
     "home": "ホーム",
+    "dictations": "Dictations",
     "notes": "ノート",
     "upload": "アップロード",
     "dictionary": "辞書",

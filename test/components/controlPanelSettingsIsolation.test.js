@@ -71,7 +71,7 @@ test("the production host and ControlPanel isolate 150 History rows, and retry p
       "/GpuAccelerationBanner": `export const GpuAccelerationBanner = () => null;`,
       "/ui/useToast": `const toast = value => globalThis.__controlPanelIsolation.toasts.push(value); export const useToast = () => ({toast});`,
       "/utils/logger": `export default {warn() {}, info() {}, debug() {}, error() {}, logReasoning() {}};`,
-      "/ControlPanelSidebar": `import React from "react"; export default ({onOpenSettings}) => {globalThis.__controlPanelIsolation.panelRenders++; return React.createElement("button", {onClick: onOpenSettings}, "settings");};`,
+      "/ControlPanelSidebar": `import React from "react"; export default ({onOpenSettings, onViewChange}) => { React.useEffect(() => { onViewChange("dictations"); }, [onViewChange]); globalThis.__controlPanelIsolation.panelRenders++; return React.createElement("button", {onClick: onOpenSettings}, "settings"); };`,
       "/ControlPanelTopBar": empty,
       "/SettingsModal": `export default () => null;`,
       "/ui/TranscriptionItem": `import React from "react"; export default props => {globalThis.__controlPanelIsolation.renders++; return React.createElement("button", {"data-row": props.item.id, onClick: () => {globalThis.__controlPanelIsolation.pending = props.onRetryTranscription(props.item.id);}}, props.item.text);};`,

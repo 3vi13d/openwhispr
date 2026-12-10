@@ -1732,12 +1732,20 @@ test("signed-out transitions restore guest meeting detection without granting a 
       meetingProcessDetection: true,
     }
   );
-  assert.deepEqual(applied.at(-1), { audioDetection: false, processDetection: false });
+  assert.deepEqual(applied.at(-1), {
+    audioDetection: false,
+    inPersonDetection: false,
+    processDetection: false,
+  });
 
   tokenState = { token: null, generation: 40 };
   handleAuthTokenChange(tokenState);
   assert.equal(fakeThis._audioFeaturePolicy.failure("meeting"), null);
-  assert.deepEqual(applied.at(-1), { audioDetection: true, processDetection: true });
+  assert.deepEqual(applied.at(-1), {
+    audioDetection: false,
+    inPersonDetection: false,
+    processDetection: true,
+  });
 
   tokenState = { token: "replacement-bearer", generation: 41 };
   handleAuthTokenChange(tokenState);
@@ -1749,7 +1757,11 @@ test("signed-out transitions restore guest meeting detection without granting a 
   databaseManager.activeAccountId = "departing-account";
   await setScope(null, 42);
   assert.equal(fakeThis._audioFeaturePolicy.failure("meeting"), null);
-  assert.deepEqual(applied.at(-1), { audioDetection: true, processDetection: true });
+  assert.deepEqual(applied.at(-1), {
+    audioDetection: false,
+    inPersonDetection: false,
+    processDetection: true,
+  });
 });
 
 test("senderless audio policy uses the current bearer or a live app window's cookies, while renderer auth stays scoped", async (t) => {

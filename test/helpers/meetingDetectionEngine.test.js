@@ -1951,6 +1951,61 @@ test("a call app with far-end speech and turn-taking prompts", () => {
   assert.equal(shown[0].source, "audio");
 });
 
+test("live far-end speech and turn-taking prompt once a call app is open", () => {
+  const { engine, processDetector, shown } = createEngine();
+  processDetector.emit("meeting-process-detected", { processKey: "zoom", appName: "Zoom" });
+  assert.equal(shown.length, 0);
+  let t = 0;
+  for (let i = 0; i < 20; i++) {
+    engine.noteCallLevels({ t, micRms: 0.02, systemRms: 0 });
+    t += 1000;
+    engine.noteCallLevels({ t, micRms: 0.02, systemRms: 0 });
+    t += 1000;
+    engine.noteCallLevels({ t, micRms: 0, systemRms: 0.02 });
+    t += 1000;
+    engine.noteCallLevels({ t, micRms: 0, systemRms: 0.02 });
+    t += 1000;
+  }
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].source, "call");
+});
+
+test("Slack open with no mic does not prompt, and holding the mic for 20 seconds does", () => {
+  const timers = [];
+  const { engine, processDetector, audioDetector, shown } = createEngine({
+    setTimeout: (fn, ms) => {
+      timers.push({ fn, ms });
+      return timers.length;
+    },
+    clearTimeout: (id) => {
+      if (timers[id - 1]) timers[id - 1].fn = null;
+    },
+  });
+  processDetector.emit("meeting-process-detected", { processKey: "slack", appName: "Slack" });
+  engine.noteCallLevels({ t: 0, systemRms: 0.2, micRms: 0.2 });
+  engine.noteObservedWindows([{ title: "" }, { title: "general - Acme - Slack" }]);
+  assert.equal(shown.length, 0);
+  assert.equal(timers.length, 0);
+
+  audioDetector.emit("sustained-audio-detected", {
+    apps: [{ id: "slack", name: "Slack", bundleId: "com.tinyspeck.slackmacgap" }],
+  });
+  assert.equal(shown.length, 0);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 20_000);
+  timers[0].fn();
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].source, "call");
+  assert.equal(shown[0].key, "slack");
+});
+
+test("a Slack huddle mini-window is a call, and idle it does not prompt", () => {
+  const { engine, shown } = createEngine();
+  engine.noteObservedWindows([{ title: "Huddle", bundleId: "com.tinyspeck.slackmacgap" }]);
+  assert.equal(shown.length, 0);
+  assert.equal(engine._callApps.has("slack"), true);
+});
+
 test("dismissing a prompt hides that signal for 30 minutes", async () => {
   const { engine, audioDetector, shown } = createEngine();
   const start = 1_700_000_000_000;

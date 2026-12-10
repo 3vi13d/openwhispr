@@ -170,6 +170,7 @@ test("detection prompts carry the detection payload", () => {
     id: "calendar-1",
     summary: "Planning",
     start_time: new Date(9_000).toISOString(),
+    hangout_link: "https://meet.google.com/abc-defg-hij",
   };
 
   engine.handleCalendarReminder(event);
@@ -181,7 +182,7 @@ test("detection prompts carry the detection payload", () => {
       key: "calendar-1",
       event,
       variant: "underway",
-      joinUrl: null,
+      joinUrl: "https://meet.google.com/abc-defg-hij",
     },
   ]);
   engine.stop();
@@ -445,6 +446,7 @@ test("a legacy autoEnd preference cannot disable eligible meeting auto-end", asy
   assert.deepEqual(harness.engine.preferences, {
     processDetection: false,
     audioDetection: false,
+    inPersonDetection: false,
   });
 
   await triggerOwnershipStop(harness, harness.owner(messages));

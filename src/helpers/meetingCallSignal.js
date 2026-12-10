@@ -8,10 +8,16 @@
 // - A known meeting app in an active call or holding the microphone:
 //   Teams (classic or new), Zoom, Webex, a Slack huddle, FaceTime, or
 //   Google Meet / Teams / Zoom open in Chrome, Safari, Arc, Edge, or Firefox.
-//   Browser calls are identified by the window or tab title.
+//   Browser calls are identified by the window or tab title. Those titles need
+//   Screen Recording on macOS; without it CoreGraphics leaves them blank, and
+//   detection falls back to the running process plus which app holds the mic.
+//   A blank title is never itself a meeting. Slack's desktop app
+//   (com.tinyspeck.slackmacgap) counts only while it holds the mic, or while
+//   its huddle window or huddle mini-window title is visible. Slack being open
+//   with no mic use does not count.
 // - On macOS, the existing process detector or a mic session attributed to
-//   that app. CoreAudio "device is running somewhere" counts only together
-//   with a frontmost or running meeting app, never by itself.
+//   that app. CoreAudio "device is running somewhere" on the input device
+//   counts only together with a frontmost or running meeting app, never by itself.
 //
 // An underway calendar event prompts only when a call app is also active, or
 // when the event has a Teams, Zoom, Meet, or Webex link the user can click.
@@ -26,9 +32,14 @@
 // strongest term, because cafe noise never produces it. An idle call app, or
 // babble only on the microphone, stays under the threshold.
 //
+// A known native call app that holds the microphone for this long prompts even
+// when the output and mic level streams are unavailable. Babble with no call
+// app still never prompts.
+//
 // After the user dismisses a prompt, that same signal stays quiet for 30 minutes.
 
 const DISMISS_COOLDOWN_MS = 30 * 60 * 1000;
+const MIC_HOLD_PROMPT_MS = 20 * 1000;
 
 // Tune these. A prompt needs a call app and a score at or above the threshold.
 // Far-end speech is the strongest: cafe noise never shows up on the system output.
@@ -46,10 +57,13 @@ const MEETING_SCORE = {
   },
 };
 
-const NATIVE_CALL_PROCESSES = new Set(["zoom", "teams", "webex", "facetime"]);
+const NATIVE_CALL_PROCESSES = new Set(["zoom", "teams", "webex", "facetime", "slack"]);
+// Slack is native, but the process being open is not itself a call.
+const PROCESS_PRESENCE_CALLS = new Set(["zoom", "teams", "webex", "facetime"]);
+const SLACK_BUNDLE = "com.tinyspeck.slackmacgap";
 
 const CALL_APP_ID =
-  /(?:^|[^a-z0-9])(?:zoom|cpthost|teams|webex|webexmeetingsapp|facetime|avconferenced|callservicesd|slack)(?:$|[^a-z0-9])/i;
+  /(?:^|[^a-z0-9])(?:zoom|cpthost|teams|webex|webexmeetingsapp|facetime|avconferenced|callservicesd|slackmacgap|slack)(?:$|[^a-z0-9])/i;
 
 const BROWSER_TITLE =
   /\b(google chrome|chromium|safari|arc|microsoft edge|\bedge\b|firefox|brave)\b/i;
@@ -74,15 +88,64 @@ function meetingFromWindowTitle(title) {
 }
 
 function appIsCall(app) {
-  const id = `${app?.id || ""} ${app?.name || ""} ${app?.processKey || ""}`;
+  const id = `${app?.id || ""} ${app?.name || ""} ${app?.processKey || ""} ${app?.bundleId || ""}`;
   return CALL_APP_ID.test(id);
+}
+
+function meetingFromWindow(window) {
+  if (!window || typeof window !== "object") return null;
+  const title = window.title || window.windowTitle || "";
+  const fromTitle = meetingFromWindowTitle(title);
+  if (fromTitle) return fromTitle;
+  const owner = `${window.bundleId || ""} ${window.owner || ""} ${window.app || ""} ${window.processKey || ""}`;
+  // Slack's floating mini-window is often titled only "Huddle". That counts when
+  // the window owner is Slack, or when the Slack process is already running and
+  // Screen Recording gave us the title without a bundle id.
+  const huddleTitle = /^huddle\b/i.test(String(title).trim());
+  if (huddleTitle && (isSlackOwner(owner) || window.slackRunning === true)) {
+    return { app: "slack", key: "slack-huddle" };
+  }
+  if (isSlackOwner(owner) && /huddle/i.test(String(title))) {
+    return { app: "slack", key: "slack-huddle" };
+  }
+  return null;
+}
+
+function isSlackOwner(value) {
+  const text = String(value || "").toLowerCase();
+  return (
+    text.includes(SLACK_BUNDLE) ||
+    text.includes("slackmacgap") ||
+    /(?:^|[^a-z0-9])slack(?:$|[^a-z0-9])/.test(text)
+  );
+}
+
+function nativeCallKeyFromApp(app) {
+  const id =
+    `${app?.id || ""} ${app?.name || ""} ${app?.processKey || ""} ${app?.bundleId || ""}`.toLowerCase();
+  if (!id.trim()) return null;
+  if (
+    id.includes("slackmacgap") ||
+    id.includes(SLACK_BUNDLE) ||
+    /(?:^|[^a-z0-9])slack(?:$|[^a-z0-9])/.test(id)
+  ) {
+    return "slack";
+  }
+  if (/(?:^|[^a-z0-9])(?:zoom|cpthost)(?:$|[^a-z0-9])/.test(id)) return "zoom";
+  if (id.includes("teams")) return "teams";
+  if (id.includes("webex")) return "webex";
+  if (id.includes("facetime") || id.includes("avconferenced") || id.includes("callservicesd")) {
+    return "facetime";
+  }
+  return null;
 }
 
 function audioCarriesCallSignal(data) {
   if (!data || typeof data !== "object") return false;
-  if (meetingFromWindowTitle(data.windowTitle || data.title)) return true;
+  if (meetingFromWindow(data) || meetingFromWindowTitle(data.windowTitle || data.title))
+    return true;
   if ((data.apps || []).some(appIsCall)) return true;
-  if (NATIVE_CALL_PROCESSES.has(data.processKey)) return true;
+  if (processAloneIsCall(data.processKey)) return true;
   // CoreAudio device-running is not a call until a meeting app is with it.
   if (data.deviceRunning && (data.meetingAppFrontmost || data.meetingAppRunning)) return true;
   return false;
@@ -90,6 +153,17 @@ function audioCarriesCallSignal(data) {
 
 function isNativeCallProcess(processKey) {
   return NATIVE_CALL_PROCESSES.has(processKey);
+}
+
+function processAloneIsCall(processKey) {
+  return PROCESS_PRESENCE_CALLS.has(processKey);
+}
+
+function nativeMicHeldLongEnough(input) {
+  if (!input || typeof input !== "object") return false;
+  if (input.nativeMicHeld === true) return true;
+  const held = Number(input.nativeMicHeldMs);
+  return Number.isFinite(held) && held >= MIC_HOLD_PROMPT_MS;
 }
 
 function hasMeetingLink(value) {
@@ -136,8 +210,10 @@ function audioMayPrompt(data, inPersonDetection) {
 function callAppPresent(input) {
   if (!input || typeof input !== "object") return false;
   if (input.callApp === true) return true;
-  if (isNativeCallProcess(input.processKey)) return true;
-  if (meetingFromWindowTitle(input.windowTitle || input.title)) return true;
+  if (processAloneIsCall(input.processKey)) return true;
+  if (nativeMicHeldLongEnough(input) && isNativeCallProcess(input.processKey)) return true;
+  if (meetingFromWindow(input) || meetingFromWindowTitle(input.windowTitle || input.title))
+    return true;
   if ((input.apps || []).some(appIsCall)) return true;
   if (input.deviceRunning && (input.meetingAppFrontmost || input.meetingAppRunning)) return true;
   return false;
@@ -167,15 +243,29 @@ function scoreMeetingConfidence(input = {}) {
     score += applied;
   }
   const callApp = callAppPresent(input);
-  const passes = callApp && score >= MEETING_SCORE.threshold;
-  return { callApp, score, threshold: MEETING_SCORE.threshold, passes, breakdown };
+  const nativeMicHeld = callApp && nativeMicHeldLongEnough(input);
+  const passes = callApp && (score >= MEETING_SCORE.threshold || nativeMicHeld);
+  return {
+    callApp,
+    score,
+    threshold: MEETING_SCORE.threshold,
+    passes,
+    nativeMicHeld,
+    breakdown,
+  };
 }
 
 module.exports = {
   DISMISS_COOLDOWN_MS,
+  MIC_HOLD_PROMPT_MS,
   NATIVE_CALL_PROCESSES,
+  SLACK_BUNDLE,
   meetingFromWindowTitle,
+  meetingFromWindow,
   appIsCall,
+  nativeCallKeyFromApp,
+  processAloneIsCall,
+  nativeMicHeldLongEnough,
   audioCarriesCallSignal,
   isNativeCallProcess,
   hasMeetingLink,

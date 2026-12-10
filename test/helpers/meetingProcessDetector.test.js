@@ -126,6 +126,19 @@ test("a live macOS initial scan still reports already-running meeting apps", asy
   detector.stop();
 });
 
+test("a live macOS scan reports Slack by name", async () => {
+  const { detector, releaseScan } = loadDetector("darwin");
+  detector.start();
+  releaseScan(["Slack"]);
+  await settle();
+
+  assert.deepEqual(
+    detector.getDetectedProcesses().map((entry) => entry.processKey),
+    ["slack"]
+  );
+  detector.stop();
+});
+
 test("a polling scan that completes after stop() cannot revive a stopped detector", async (t) => {
   const { detector, releaseScan } = loadDetector("linux");
   t.after(() => detector.stop());

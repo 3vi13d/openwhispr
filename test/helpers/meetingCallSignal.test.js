@@ -7,7 +7,9 @@ const {
   calendarMayPrompt,
   dismissalBlocks,
   meetingFromWindowTitle,
+  meetingFromWindow,
   scoreMeetingConfidence,
+  SLACK_BUNDLE,
 } = require("../../src/helpers/meetingCallSignal.js");
 
 test("cafe noise with no call app is not a prompt", () => {
@@ -84,6 +86,38 @@ test("far-end speech plus turn-taking on a call app clears the threshold", () =>
   assert.equal(result.passes, true);
   assert.equal(result.breakdown.farEndSpeech, MEETING_SCORE.weights.farEndSpeech);
   assert.ok(result.score >= MEETING_SCORE.threshold);
+});
+
+test("Slack counts only while it holds the mic or shows a huddle window", () => {
+  const open = scoreMeetingConfidence({ processKey: "slack" });
+  assert.equal(open.callApp, false);
+  assert.equal(open.passes, false);
+
+  const held = scoreMeetingConfidence({
+    processKey: "slack",
+    nativeMicHeld: true,
+    apps: [{ bundleId: SLACK_BUNDLE, name: "Slack" }],
+  });
+  assert.equal(held.callApp, true);
+  assert.equal(held.passes, true);
+  assert.equal(held.nativeMicHeld, true);
+
+  assert.equal(meetingFromWindow({ title: "Huddle", bundleId: SLACK_BUNDLE })?.key, "slack-huddle");
+  assert.equal(
+    meetingFromWindow({ title: "Huddle with Sam", bundleId: SLACK_BUNDLE })?.app,
+    "slack"
+  );
+  assert.equal(
+    meetingFromWindow({ title: "general - Acme - Slack", bundleId: SLACK_BUNDLE }),
+    null
+  );
+  assert.equal(meetingFromWindow({ title: "" }), null);
+  assert.equal(meetingFromWindow({ title: "Huddle" }), null);
+  assert.equal(meetingFromWindow({ title: "Huddle with Sam", slackRunning: true })?.app, "slack");
+
+  const babble = scoreMeetingConfidence({ farFieldBabble: true, nativeMicHeld: true });
+  assert.equal(babble.callApp, false);
+  assert.equal(babble.passes, false);
 });
 
 test("in-person detection is what lets microphone audio prompt with no call app", () => {

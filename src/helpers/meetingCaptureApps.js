@@ -6,7 +6,7 @@ const { isBrowserSignature } = require("./toneAppCategories");
 // Webex, FaceTime's avconferenced and callservicesd, Slack huddles, Discord,
 // and WebKit's GPU process, which captures for Safari and every WKWebView app.
 const CALLING_APP_ID =
-  /(?:^|[^a-z0-9])(?:zoom|cpthost|teams|webex|webexmeetingsapp|facetime|avconferenced|callservicesd|slack|discord|webkit)(?:$|[^a-z0-9])/;
+  /(?:^|[^a-z0-9])(?:zoom|cpthost|teams|webex|webexmeetingsapp|facetime|avconferenced|callservicesd|slackmacgap|slack|discord|webkit)(?:$|[^a-z0-9])/;
 
 // The app behind a microphone capture, as the meeting prompt names it and the
 // ignore list stores it. macOS reports the process that opened the input, often

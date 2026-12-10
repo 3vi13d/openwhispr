@@ -1301,6 +1301,8 @@ test("darwin: native snapshots exclude background speech while preserving meetin
       "-framework",
       "CoreAudio",
       "-framework",
+      "CoreMediaIO",
+      "-framework",
       "Foundation",
       "-o",
       executablePath,

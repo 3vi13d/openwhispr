@@ -12,16 +12,21 @@ const { meetingAttendeeVerdict, meetingAttendeeRefusalCode } = require("./meetin
 const { tagEventAttendeesJson } = require("./eventAttendees");
 const createMeetingAutoEndController = require("./meetingAutoEndController");
 const { createMeetingAudioActivityMonitor } = require("./meetingAudioActivityMonitor");
+const { createMeetingLiveSignals } = require("./meetingLiveSignals");
+const { computePcm16Rms } = require("../utils/audioUtils");
 const { broadcastToWindows } = require("./windowBroadcast");
 const { isIgnorableCaptureApp } = require("./meetingCaptureApps");
 const { mobileGoogleEventId } = require("./calendarNoteLink");
 const { pickRecordingCalendarEvent } = require("./meetingAutoTitle.js");
 const {
+  MIC_HOLD_PROMPT_MS,
   audioMayPrompt,
   calendarMayPrompt,
   dismissalBlocks,
   isNativeCallProcess,
-  meetingFromWindowTitle,
+  meetingFromWindow,
+  nativeCallKeyFromApp,
+  processAloneIsCall,
   scoreMeetingConfidence,
   signalKey,
 } = require("./meetingCallSignal");
@@ -62,6 +67,8 @@ class MeetingDetectionEngine {
       now = Date.now,
       setInterval = global.setInterval,
       clearInterval = global.clearInterval,
+      setTimeout = global.setTimeout,
+      clearTimeout = global.clearTimeout,
       isMeetingRecordingDisabled = () => false,
       onStartRefused = () => {},
     } = {}
@@ -90,6 +97,17 @@ class MeetingDetectionEngine {
     this._now = now;
     this._setInterval = setInterval;
     this._clearInterval = clearInterval;
+    this._setTimeout = setTimeout;
+    this._clearTimeout = clearTimeout;
+    this._micHeldSince = new Map();
+    this._micHoldTimers = new Map();
+    this._deviceFlags = {};
+    this._liveSignals = createMeetingLiveSignals({
+      now,
+      setInterval,
+      clearInterval,
+      onEvidence: (evidence) => this._onLiveEvidence(evidence),
+    });
     // True only between controller.beginSession and endSession — meeting audio
     // starts streaming before the session is registered, and chunks fed to the
     // monitor before the controller exists would leave the two out of sync.
@@ -122,21 +140,32 @@ class MeetingDetectionEngine {
       this.audioActivityDetector.notifyMeetingAppsChanged();
       // Remember the call app. An idle one does not prompt until the score
       // says the call is actually underway.
-      if (isNativeCallProcess(data.processKey)) {
-        this._callApps.add(data.processKey);
-        this._handleDetection("process", data.processKey, data);
-      }
+      if (!isNativeCallProcess(data.processKey)) return;
+      // Slack open in the background is not a call. Remember it so a huddle
+      // mini-window titled only "Huddle" can be recognized. The mic or that
+      // window is what makes it a call.
+      if (data.processKey === "slack") this._slackRunning = true;
+      if (!processAloneIsCall(data.processKey)) return;
+      this._callApps.add(data.processKey);
+      this._syncCallWatch();
+      this._handleDetection("process", data.processKey, data);
     });
 
     this.meetingProcessDetector.on("meeting-process-ended", (data) => {
+      if (data.processKey === "slack") this._slackRunning = false;
       this.activeDetections.delete(`process:${data.processKey}`);
       this._callApps.delete(data.processKey);
+      this._clearMicHold(data.processKey);
+      this._syncCallWatch();
 
       // The detector removes the ended key before emitting, so an empty list
-      // means the last tracked meeting app is gone.
+      // means the last tracked meeting app is gone. Slack merely running does
+      // not keep a recording alive.
       const session = this._recordingSession;
       if (!this._autoEndActive || !session) return;
-      const remaining = this.meetingProcessDetector.getDetectedProcesses?.() ?? [];
+      const remaining = (this.meetingProcessDetector.getDetectedProcesses?.() ?? []).filter(
+        (entry) => entry.processKey !== "slack" || this._callApps.has("slack")
+      );
       if (remaining.length > 0) return;
       debugLogger.info(
         "Last tracked meeting app exited during recording",
@@ -147,10 +176,12 @@ class MeetingDetectionEngine {
     });
 
     this.audioActivityDetector.on("sustained-audio-detected", (data) => {
+      this._observeMicHold(data?.apps);
       this._handleDetection("audio", "sustained-audio", data);
     });
 
     this.audioActivityDetector.on("external-mic-state-changed", (state) => {
+      if (state && state.externalMicActive === false) this._releaseMicHolds();
       const session = this._recordingSession;
       if (!this._autoEndActive || !session) return;
 
@@ -191,8 +222,19 @@ class MeetingDetectionEngine {
 
   // Hot path — called for every meeting PCM chunk of both channels.
   recordMeetingAudioChunk(source, buffer) {
+    if (this._liveSignals?.isWatching() && buffer) {
+      const rms = computePcm16Rms(buffer);
+      if (source === "system") this._liveSignals.noteSample({ systemRms: rms });
+      else if (source === "mic") this._liveSignals.noteSample({ micRms: rms });
+    }
     if (!this._autoEndActive) return;
     this._audioActivityMonitor.recordChunk(source, buffer);
+  }
+
+  // Levels already reduced to RMS. Used by tests and by anything that metered
+  // a stream without keeping the audio.
+  noteCallLevels(sample) {
+    this._liveSignals?.noteSample(sample);
   }
 
   _isAutoEndWanted() {
@@ -1179,6 +1221,7 @@ class MeetingDetectionEngine {
   setUserRecording(active) {
     this._userRecording = active;
     this.audioActivityDetector.setUserRecording(active);
+    if (active) this._liveSignals?.handoffToRecording();
 
     // Dictation reports preparing, processing and idle as not recording, so one
     // gap between dictations reports it several times; a replaced timer must
@@ -1203,12 +1246,15 @@ class MeetingDetectionEngine {
   }
 
   // Browser and native windows observed outside the mic detector. A Meet tab
-  // title is a call signal even when nothing has the microphone yet.
+  // title is a call signal even when nothing has the microphone yet. Titles are
+  // blank without Screen Recording; that path falls back to the process and
+  // the mic session, and a blank title adds nothing here.
   noteObservedWindows(windows) {
     for (const window of windows || []) {
-      const match = meetingFromWindowTitle(window?.title);
+      const match = meetingFromWindow({ ...window, slackRunning: this._slackRunning === true });
       if (!match) continue;
       this._callApps.add(match.app);
+      this._syncCallWatch();
       this._handleDetection("browser", match.key, {
         ...window,
         ...match,
@@ -1217,14 +1263,74 @@ class MeetingDetectionEngine {
     }
   }
 
+  _syncCallWatch() {
+    this._liveSignals?.setWatching(this._callApps.size > 0);
+  }
+
+  _observeMicHold(apps) {
+    const keys = [];
+    for (const app of apps || []) {
+      const key = nativeCallKeyFromApp(app);
+      if (key && isNativeCallProcess(key) && !keys.includes(key)) keys.push(key);
+    }
+    if (!keys.length) return;
+    for (const key of keys) {
+      this._callApps.add(key);
+      this._armMicHold(key);
+    }
+    this._syncCallWatch();
+  }
+
+  _armMicHold(processKey) {
+    if (this._micHoldTimers.has(processKey)) return;
+    const started = this._now();
+    this._micHeldSince.set(processKey, started);
+    const timer = this._setTimeout(() => {
+      this._micHoldTimers.delete(processKey);
+      if (this._micHeldSince.get(processKey) !== started) return;
+      this._handleDetection("call", processKey, {
+        processKey,
+        callApp: true,
+        nativeMicHeld: true,
+        nativeMicHeldMs: this._now() - started,
+      });
+    }, MIC_HOLD_PROMPT_MS);
+    timer?.unref?.();
+    this._micHoldTimers.set(processKey, timer);
+  }
+
+  _clearMicHold(processKey) {
+    const timer = this._micHoldTimers.get(processKey);
+    if (timer) this._clearTimeout(timer);
+    this._micHoldTimers.delete(processKey);
+    this._micHeldSince.delete(processKey);
+    if (processKey === "slack") this._callApps.delete("slack");
+  }
+
+  _releaseMicHolds() {
+    for (const processKey of [...this._micHoldTimers.keys()]) this._clearMicHold(processKey);
+    this._syncCallWatch();
+  }
+
+  _onLiveEvidence(evidence) {
+    this._deviceFlags = evidence || {};
+    const key = [...this._callApps][0];
+    if (!key) return;
+    const scored = scoreMeetingConfidence({ ...evidence, processKey: key, callApp: true });
+    if (!scored.passes) return;
+    this._handleDetection("call", key, { ...evidence, processKey: key, callApp: true });
+  }
+
   _confidence(source, data) {
     const evidence = {
+      ...this._deviceFlags,
       ...(data && typeof data === "object" ? data : {}),
       callApp:
+        data?.callApp === true ||
         this._callApps.size > 0 ||
         source === "process" ||
         source === "browser" ||
-        data?.callApp === true,
+        source === "call",
     };
     const result = scoreMeetingConfidence(evidence);
     // Numbers and flags only. The log never includes audio.
@@ -1236,6 +1342,7 @@ class MeetingDetectionEngine {
         score: result.score,
         threshold: result.threshold,
         passes: result.passes,
+        nativeMicHeld: result.nativeMicHeld,
         breakdown: result.breakdown,
       },
       "meeting"
@@ -1268,6 +1375,38 @@ class MeetingDetectionEngine {
 
     this._syncMeetingProcessDetector();
     this._syncAudioActivityDetector();
+    this._syncWindowPoll();
+  }
+
+  // Window titles on macOS come from the window list. Without Screen Recording
+  // those titles are blank, and this poll adds nothing: the running process and
+  // the app holding the mic stay the signals.
+  _syncWindowPoll(forceOff = false) {
+    const want =
+      !forceOff && process.platform === "darwin" && this.preferences.processDetection === true;
+    if (want && !this._windowPoll) {
+      this._windowPoll = this._setInterval(() => {
+        void this._pollWindowTitles();
+      }, 5000);
+      this._windowPoll?.unref?.();
+      return;
+    }
+    if (!want && this._windowPoll) {
+      this._clearInterval(this._windowPoll);
+      this._windowPoll = null;
+    }
+  }
+
+  async _pollWindowTitles() {
+    try {
+      const { desktopCapturer } = require("electron");
+      const sources = await desktopCapturer.getSources({ types: ["window"] });
+      const windows = (sources || []).map((source) => ({ title: source.name || "" }));
+      if (!windows.some((window) => window.title)) return;
+      this.noteObservedWindows(windows);
+    } catch (error) {
+      debugLogger.debug("Window titles unavailable", { error: error.message }, "meeting");
+    }
   }
 
   setIgnoredApps(appIds) {
@@ -1278,10 +1417,14 @@ class MeetingDetectionEngine {
     debugLogger.info("Meeting detection engine started", this.preferences, "meeting");
     this._syncMeetingProcessDetector();
     this._syncAudioActivityDetector();
+    this._syncWindowPoll();
   }
 
   stop() {
     debugLogger.info("Meeting detection engine stopped", {}, "meeting");
+    this._releaseMicHolds();
+    this._liveSignals?.setWatching(false);
+    this._syncWindowPoll(false);
     this._deactivateAutoEnd();
     this._clearMeetingNoteSession();
     this._recordingSession = null;

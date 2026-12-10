@@ -16,6 +16,15 @@ const { broadcastToWindows } = require("./windowBroadcast");
 const { isIgnorableCaptureApp } = require("./meetingCaptureApps");
 const { mobileGoogleEventId } = require("./calendarNoteLink");
 const { pickRecordingCalendarEvent } = require("./meetingAutoTitle.js");
+const {
+  audioMayPrompt,
+  calendarMayPrompt,
+  dismissalBlocks,
+  isNativeCallProcess,
+  meetingFromWindowTitle,
+  scoreMeetingConfidence,
+  signalKey,
+} = require("./meetingCallSignal");
 
 const IMMINENT_THRESHOLD_MS = 5 * 60 * 1000;
 const AUTO_END_TICK_MS = 1000;
@@ -66,7 +75,9 @@ class MeetingDetectionEngine {
     this.databaseManager = databaseManager;
     this.activeDetections = new Map();
     // Saved renderer preferences arrive after engine startup.
-    this.preferences = { processDetection: false, audioDetection: false };
+    this.preferences = { processDetection: false, audioDetection: false, inPersonDetection: false };
+    this._dismissedSignals = new Map();
+    this._callApps = new Set();
     this._userRecording = false;
     this._meetingModeActive = false;
     this._meetingNoteSession = null;
@@ -109,10 +120,17 @@ class MeetingDetectionEngine {
         "meeting"
       );
       this.audioActivityDetector.notifyMeetingAppsChanged();
+      // Remember the call app. An idle one does not prompt until the score
+      // says the call is actually underway.
+      if (isNativeCallProcess(data.processKey)) {
+        this._callApps.add(data.processKey);
+        this._handleDetection("process", data.processKey, data);
+      }
     });
 
     this.meetingProcessDetector.on("meeting-process-ended", (data) => {
       this.activeDetections.delete(`process:${data.processKey}`);
+      this._callApps.delete(data.processKey);
 
       // The detector removes the ended key before emitting, so an empty list
       // means the last tracked meeting app is gone.
@@ -189,7 +207,7 @@ class MeetingDetectionEngine {
       this.audioActivityDetector.stop();
       return undefined;
     }
-    if (this.preferences.audioDetection || this._isAutoEndWanted()) {
+    if (this.preferences.inPersonDetection || this._isAutoEndWanted()) {
       return this.audioActivityDetector.start();
     }
 
@@ -457,8 +475,62 @@ class MeetingDetectionEngine {
       return;
     }
 
-    if (source === "audio" && !this.preferences.audioDetection) {
-      debugLogger.debug("Audio detection disabled, ignoring", { detectionId }, "meeting");
+    // Microphone audio with no call behind it is cafe noise. inPersonDetection
+    // is the setting; audioDetection is the same switch for callers that set
+    // the field directly. A call app on the event still prompts.
+    if (
+      source === "audio" &&
+      !audioMayPrompt(data, this.preferences.inPersonDetection || this.preferences.audioDetection)
+    ) {
+      debugLogger.debug(
+        "Audio without a call signal ignored",
+        { detectionId, inPerson: this.preferences.inPersonDetection },
+        "meeting"
+      );
+      return;
+    }
+
+    // An underway calendar block does not become a meeting by itself. A
+    // scheduled reminder (it carries a delivery) still shows, and so does one
+    // with a Teams, Zoom, Meet, or Webex link the user can click. One already
+    // started, with no call app and no such link, does not.
+    if (source === "calendar" && data?.event?.start_time && !data?.delivery) {
+      const joinUrl = getMeetingJoinUrl(data.event);
+      if (
+        !calendarMayPrompt(data.event, {
+          callAppActive: this._callApps.size > 0,
+          now: this._now(),
+          joinUrl,
+        })
+      ) {
+        debugLogger.info(
+          "Underway calendar event without a call or a meeting link, ignoring",
+          { detectionId },
+          "meeting"
+        );
+        if (data.delivery) this._cancelReminder(data);
+        return;
+      }
+    }
+
+    const confidence = this._confidence(source, data);
+    const inPerson = this.preferences.inPersonDetection || this.preferences.audioDetection;
+    // A call app has to be present, and the score has to clear the threshold.
+    // Audio with no call app never prompts, except the explicit in-person setting.
+    if (source !== "calendar") {
+      const allowInPerson = inPerson && source === "audio" && !confidence.callApp;
+      if (!confidence.callApp && !allowInPerson) return;
+      if (confidence.callApp && !confidence.passes) return;
+    }
+
+    const cooled = signalKey(source, key, data);
+    const dismissedAt = cooled ? this._dismissedSignals.get(cooled) : null;
+    if (dismissalBlocks(dismissedAt, this._now())) {
+      debugLogger.info(
+        "Detection still in the dismiss cooldown",
+        { detectionId, signal: cooled },
+        "meeting"
+      );
       return;
     }
 
@@ -611,8 +683,10 @@ class MeetingDetectionEngine {
       // no mic cooldown. Neither does ignoring the app that raised the prompt:
       // its captures stop counting, and a real meeting must still prompt.
       if (action === "open") this.openNotificationJoinUrl(owner);
-      else if (action === "dismiss") this._dismiss();
-      else this.audioActivityDetector.releasePrompt();
+      else if (action === "dismiss") {
+        this._noteDismissal(detectionId);
+        this._dismiss();
+      } else this.audioActivityDetector.releasePrompt();
       this.activeDetections.delete(detectionId);
       this.windowManager.dismissMeetingNotification({ notifyEngine: false });
       return Promise.resolve({ success: true, value: null });
@@ -1128,13 +1202,68 @@ class MeetingDetectionEngine {
     this.audioActivityDetector.setMicWarmHold(active);
   }
 
+  // Browser and native windows observed outside the mic detector. A Meet tab
+  // title is a call signal even when nothing has the microphone yet.
+  noteObservedWindows(windows) {
+    for (const window of windows || []) {
+      const match = meetingFromWindowTitle(window?.title);
+      if (!match) continue;
+      this._callApps.add(match.app);
+      this._handleDetection("browser", match.key, {
+        ...window,
+        ...match,
+        windowTitle: window.title,
+      });
+    }
+  }
+
+  _confidence(source, data) {
+    const evidence = {
+      ...(data && typeof data === "object" ? data : {}),
+      callApp:
+        this._callApps.size > 0 ||
+        source === "process" ||
+        source === "browser" ||
+        data?.callApp === true,
+    };
+    const result = scoreMeetingConfidence(evidence);
+    // Numbers and flags only. The log never includes audio.
+    debugLogger.debug(
+      "Meeting confidence",
+      {
+        source,
+        callApp: result.callApp,
+        score: result.score,
+        threshold: result.threshold,
+        passes: result.passes,
+        breakdown: result.breakdown,
+      },
+      "meeting"
+    );
+    return result;
+  }
+
+  _noteDismissal(detectionId) {
+    const detection = this.activeDetections.get(detectionId);
+    if (!detection) return;
+    const key = signalKey(detection.source, detection.key, detection.data);
+    if (key) this._dismissedSignals.set(key, this._now());
+  }
+
   setPreferences(prefs) {
     debugLogger.info("Updating detection preferences", prefs, "meeting");
     if (typeof prefs?.processDetection === "boolean") {
       this.preferences.processDetection = prefs.processDetection;
     }
+    if (typeof prefs?.inPersonDetection === "boolean") {
+      this.preferences.inPersonDetection = prefs.inPersonDetection;
+    }
     if (typeof prefs?.audioDetection === "boolean") {
       this.preferences.audioDetection = prefs.audioDetection;
+      // Callers that predate the in-person switch used audioDetection for it.
+      if (typeof prefs?.inPersonDetection !== "boolean") {
+        this.preferences.inPersonDetection = prefs.audioDetection;
+      }
     }
 
     this._syncMeetingProcessDetector();

@@ -1127,6 +1127,7 @@ class IPCHandlers {
     // Default for the saved process-detection toggle. The engine keeps both detectors
     // off until the renderer syncs (see meetingDetectionPreferencePolicy.js).
     this.meetingProcessDetection = true;
+    this.detectInPersonMeetings = false;
     this.activeMeetingSpeakerConfig = null;
     // Diarization session id → { noteId, ceiling }: speaker ids a stopped session's
     // diarization may still write to its note (see _resolveMeetingSpeakerIndexBase).
@@ -19218,6 +19219,7 @@ class IPCHandlers {
         deriveDetectorPreferences({
           ...this.windowManager.notificationPrefs,
           meetingProcessDetection: this.meetingProcessDetection,
+          detectInPersonMeetings: this.detectInPersonMeetings,
           meetingRecordingEnabled: !this._audioFeaturePolicy.failure("meeting"),
         })
       );
@@ -19237,6 +19239,9 @@ class IPCHandlers {
         }
         if (typeof prefs.meetingProcessDetection === "boolean") {
           this.meetingProcessDetection = prefs.meetingProcessDetection;
+        }
+        if (typeof prefs.detectInPersonMeetings === "boolean") {
+          this.detectInPersonMeetings = prefs.detectInPersonMeetings;
         }
         if (Array.isArray(prefs.meetingDetectionIgnoredApps)) {
           this.meetingDetectionEngine?.setIgnoredApps(

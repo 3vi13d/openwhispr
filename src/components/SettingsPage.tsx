@@ -918,6 +918,8 @@ export default function SettingsPage({
     setNotificationsEnabled,
     notifyMeetingDetection,
     setNotifyMeetingDetection,
+    detectInPersonMeetings,
+    setDetectInPersonMeetings,
     notifyCalendarReminders,
     setNotifyCalendarReminders,
     audioCuesEnabled,
@@ -969,6 +971,8 @@ export default function SettingsPage({
       setNotificationsEnabled: settings.setNotificationsEnabled,
       notifyMeetingDetection: settings.notifyMeetingDetection,
       setNotifyMeetingDetection: settings.setNotifyMeetingDetection,
+      detectInPersonMeetings: settings.detectInPersonMeetings,
+      setDetectInPersonMeetings: settings.setDetectInPersonMeetings,
       notifyCalendarReminders: settings.notifyCalendarReminders,
       setNotifyCalendarReminders: settings.setNotifyCalendarReminders,
       audioCuesEnabled: settings.audioCuesEnabled,
@@ -2266,6 +2270,19 @@ export default function SettingsPage({
                       checked={notifyMeetingDetection}
                       onChange={setNotifyMeetingDetection}
                       disabled={!notificationsEnabled}
+                    />
+                  </SettingsRow>
+                </SettingsPanelRow>
+                <SettingsPanelRow>
+                  <SettingsRow
+                    label={t("settingsPage.general.notifications.detectInPerson")}
+                    description={t("settingsPage.general.notifications.detectInPersonDescription")}
+                  >
+                    <Toggle
+                      ariaLabel={t("settingsPage.general.notifications.detectInPerson")}
+                      checked={detectInPersonMeetings}
+                      onChange={setDetectInPersonMeetings}
+                      disabled={!notificationsEnabled || !notifyMeetingDetection}
                     />
                   </SettingsRow>
                 </SettingsPanelRow>

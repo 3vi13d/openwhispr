@@ -4649,6 +4649,7 @@ declare global {
           notifyMeetingDetection: boolean;
           notifyCalendarReminders: boolean;
           meetingProcessDetection: boolean;
+          detectInPersonMeetings: boolean;
           meetingDetectionIgnoredApps: MeetingDetectionApp[];
         }>
       ) => Promise<{ success: boolean }>;

@@ -208,6 +208,8 @@ test("an audio prompt from a browser or calling app offers no app to ignore", ()
     durationMs: 2000,
     detectedAt: 1,
     apps: [{ id: "zoom.us", name: "zoom.us" }],
+    farEndSpeech: true,
+    turnTaking: true,
   });
 
   assert.equal(shown.length, 2);
@@ -236,7 +238,7 @@ test("a meeting app appearing asks the mic detector to re-evaluate unattributed 
   });
 
   assert.equal(audioDetector.meetingAppNotifications, 1);
-  assert.equal(shown.length, 0, "a running meeting app alone stays context-only");
+  assert.equal(shown.length, 0, "an idle call app does not prompt");
 });
 
 // The bare {} databaseManager is the assertion that no note was created: reaching
@@ -909,9 +911,10 @@ test("an administrator-disabled build never runs detectors, prompts, or starts a
   assert.deepEqual(noteNavigations, []);
 
   // Removing the profile takes effect on the next preference sync.
+  // Ambient audio stays off; call-app process detection comes back.
   disabled = false;
   applySnapshot(engine, ENABLED_SNAPSHOT);
-  assert.equal(audioDetector.running, true);
+  assert.equal(audioDetector.running, false);
   assert.equal(processDetector.running, true);
 });
 
@@ -933,19 +936,22 @@ test("a snapshot with meeting prompts disabled never starts prompt detectors", (
 test("notification toggles gate both detectors and retain the process preference", () => {
   const { engine, audioDetector, processDetector } = createEngine();
   applySnapshot(engine, ENABLED_SNAPSHOT);
-  assert.equal(audioDetector.running, true);
+  assert.equal(audioDetector.running, false);
   assert.equal(processDetector.running, true);
   applySnapshot(engine, { ...ENABLED_SNAPSHOT, notificationsEnabled: false });
   assert.equal(audioDetector.running, false);
   assert.equal(processDetector.running, false);
   applySnapshot(engine, { ...ENABLED_SNAPSHOT, meetingProcessDetection: false });
-  assert.equal(audioDetector.running, true);
+  assert.equal(audioDetector.running, false);
   assert.equal(processDetector.running, false);
+  applySnapshot(engine, { ...ENABLED_SNAPSHOT, detectInPersonMeetings: true });
+  assert.equal(audioDetector.running, true);
+  assert.equal(processDetector.running, true);
   applySnapshot(engine, { ...ENABLED_SNAPSHOT, notifyMeetingDetection: false });
   assert.equal(audioDetector.running, false);
   assert.equal(processDetector.running, false);
   applySnapshot(engine, ENABLED_SNAPSHOT);
-  assert.equal(audioDetector.running, true);
+  assert.equal(audioDetector.running, false);
   assert.equal(processDetector.running, true);
 });
 
@@ -1903,4 +1909,63 @@ test("a linkless outside meeting opens an editable note without requesting recor
   assert.equal(result?.code, "POLICY_EXTERNAL_ATTENDEES");
   assert.equal(noteNavigations[0].noteId, 41);
   assert.deepEqual(meetingNavigations, []);
+});
+
+test("cafe babble on the mic does not prompt, and an idle call app does not either", () => {
+  const { engine, audioDetector, processDetector, shown } = createEngine();
+  engine.setPreferences({
+    audioDetection: false,
+    inPersonDetection: false,
+    processDetection: true,
+  });
+  audioDetector.emit("sustained-audio-detected", {
+    durationMs: 8000,
+    detectedAt: 1,
+    farFieldBabble: true,
+  });
+  processDetector.emit("meeting-process-detected", { processKey: "zoom", appName: "Zoom" });
+  engine.noteObservedWindows([{ title: "Standup - Google Meet - Google Chrome" }]);
+  assert.equal(shown.length, 0);
+  assert.equal(engine.activeDetections.size, 0);
+});
+
+test("a call app with far-end speech and turn-taking prompts", () => {
+  const { engine, audioDetector, processDetector, shown } = createEngine();
+  engine.setPreferences({
+    inPersonDetection: false,
+    audioDetection: false,
+    processDetection: true,
+  });
+  processDetector.emit("meeting-process-detected", {
+    processKey: "teams",
+    appName: "Microsoft Teams",
+    detectedAt: 1,
+  });
+  assert.equal(shown.length, 0, "Teams open with no audio is idle");
+  audioDetector.emit("sustained-audio-detected", {
+    apps: [{ id: "zoom.us", name: "Zoom" }],
+    farEndSpeech: true,
+    turnTaking: true,
+  });
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].source, "audio");
+});
+
+test("dismissing a prompt hides that signal for 30 minutes", async () => {
+  const { engine, audioDetector, shown } = createEngine();
+  const start = 1_700_000_000_000;
+  engine._now = () => start;
+  const evidence = {
+    apps: [{ id: "zoom.us", name: "Zoom" }],
+    farEndSpeech: true,
+    turnTaking: true,
+  };
+  audioDetector.emit("sustained-audio-detected", evidence);
+  const owner = { prompt: shown[0], detection: engine.activeDetections.get(shown[0].detectionId) };
+  await engine.handleNotificationResponse(shown[0].detectionId, "dismiss", {}, owner);
+  audioDetector.emit("sustained-audio-detected", evidence);
+  assert.equal(shown.length, 1);
+  engine._now = () => start + 30 * 60 * 1000;
+  audioDetector.emit("sustained-audio-detected", evidence);
+  assert.equal(shown.length, 2);
 });

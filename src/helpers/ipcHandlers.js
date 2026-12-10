@@ -57,6 +57,8 @@ const {
 } = require("./authSessionUrl");
 const affiliateLinks = require("./affiliateLinks");
 const { createNoteFilesSync } = require("./noteFilesSync");
+const { pickRecordingCalendarEvent, isDefaultNoteTitle } = require("./meetingAutoTitle.js");
+const { tagEventAttendeesJson } = require("./eventAttendees.js");
 const { registerProductHelpIpc, remoteHelpPolicyState } = require("./productHelp");
 const { captureAuthFence, createCloudApiRequestHandler } = require("./cloudApiRequest");
 const { MetaActivation } = require("./metaActivation");
@@ -3954,6 +3956,90 @@ class IPCHandlers {
 
     ipcMain.handle("db-get-notes", async (event, noteType, limit, folderId, spaceId, spaceIds) => {
       return this.databaseManager.getNotes(noteType, limit, folderId, spaceId, spaceIds);
+    });
+
+    const publishNoteUpdate = (result, updates) => {
+      if (!result?.success || !result.note) return result;
+      setImmediate(() => broadcastToWindows("note-updated", result.note));
+      this.notifyVectorChanges();
+      this._asyncMirrorWrite(result.note);
+      if (updates?.participants) {
+        this._tryAutoLabelOneOnOne(result.note.id);
+        this._refreshMeetingSpeakerConfigFromNote(result.note.id, result.note);
+      }
+      return result;
+    };
+
+    ipcMain.handle("db-list-untitled-notes", async () => {
+      try {
+        return this.databaseManager.listDefaultTitledNotes();
+      } catch (error) {
+        return [];
+      }
+    });
+
+    ipcMain.handle("db-apply-recording-calendar-title", async (_event, noteId, atMs) => {
+      try {
+        if (this.meetingDetectionEngine?.autoTitleNotes === false) return { applied: false };
+        const note = this.databaseManager.getNote(noteId);
+        if (!note || note.deleted_at || !isDefaultNoteTitle(note.title)) {
+          return { applied: false, reason: "titled" };
+        }
+        const at = Number(atMs) || Date.now();
+        const events = this.databaseManager.getCalendarEventsForTitle(at);
+        const match = pickRecordingCalendarEvent(events, at);
+        if (!match?.id) return { applied: false };
+        const updates = { calendar_event_id: match.id };
+        const title = String(match.summary || "").trim();
+        if (title && !isDefaultNoteTitle(title)) updates.title = title;
+        if (match.attendees) {
+          updates.participants = tagEventAttendeesJson(match.attendees, match.id);
+        }
+        if (note.note_type === "personal") updates.note_type = "meeting";
+        const result = publishNoteUpdate(
+          this.databaseManager.updateNote(note.id, updates),
+          updates
+        );
+        return {
+          applied: result?.success === true,
+          title: result?.note?.title,
+        };
+      } catch (error) {
+        debugLogger.error(
+          "Failed to title a note from its calendar event",
+          { error: error.message },
+          "notes"
+        );
+        return { applied: false };
+      }
+    });
+
+    ipcMain.handle("db-apply-recording-generated-title", async (_event, noteId, title) => {
+      try {
+        if (this.meetingDetectionEngine?.autoTitleNotes === false) return { applied: false };
+        const note = this.databaseManager.getNote(noteId);
+        if (!note || note.deleted_at || !isDefaultNoteTitle(note.title)) {
+          return { applied: false, reason: "titled" };
+        }
+        const next = String(title || "").trim();
+        if (!next || isDefaultNoteTitle(next)) return { applied: false };
+        const updates = { title: next };
+        if (note.note_type === "personal" && String(note.transcript || "").trim()) {
+          updates.note_type = "meeting";
+        }
+        const result = publishNoteUpdate(
+          this.databaseManager.updateNote(note.id, updates),
+          updates
+        );
+        return { applied: result?.success === true, title: result?.note?.title };
+      } catch (error) {
+        debugLogger.error(
+          "Failed to save a generated note title",
+          { error: error.message },
+          "notes"
+        );
+        return { applied: false };
+      }
     });
 
     ipcMain.handle("db-get-space-notes", async (event, spaceId, limit) => {
@@ -19152,6 +19238,12 @@ class IPCHandlers {
       } catch (error) {
         return { success: false, error: error.message };
       }
+    });
+
+    ipcMain.handle("meeting-set-auto-title-notes", async (_event, enabled) => {
+      if (this.meetingDetectionEngine)
+        this.meetingDetectionEngine.autoTitleNotes = enabled !== false;
+      return { success: true };
     });
 
     ipcMain.handle("meeting-set-screenshot-settings", async (_event, payload) => {

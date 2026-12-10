@@ -74,6 +74,13 @@
         "screenshareDescription": "Fréquence de vérification d'un partage d'écran. Les images inchangées sont ignorées ; un vrai changement est enregistré. La valeur par défaut est 5 secondes.",
         "fallback": "Utiliser l'écran principal si aucune fenêtre de réunion n'est trouvée",
         "fallbackDescription": "Si désactivé, une capture est ignorée jusqu'à ce que Teams, Zoom, Google Meet ou Webex ait une fenêtre."
+      },
+      "autoTitle": {
+        "title": "Auto-title notes",
+        "description": "Name a new recording from the calendar event it overlaps, or from the transcript when recording ends. A title you type is left as it is.",
+        "backfill": "Generate titles for untitled notes",
+        "backfillDescription": "Apply the same naming to untitled notes already on this device.",
+        "backfillDone": "Updated {{count}} notes"
       }
     }
   },

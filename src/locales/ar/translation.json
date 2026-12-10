@@ -6855,6 +6855,13 @@
         "screenshareDescription": "كل كم ثانية تُفحص مشاركة الشاشة. تُتخطى اللقطات الثابتة، ويُحفظ التغيير الحقيقي. الافتراضي 5 ثوانٍ.",
         "fallback": "استخدام الشاشة الرئيسية إذا لم تُعثر على نافذة الاجتماع",
         "fallbackDescription": "عند الإيقاف، تُتخطى اللقطة إلى أن تظهر نافذة لـ Teams أو Zoom أو Google Meet أو Webex."
+      },
+      "autoTitle": {
+        "title": "Auto-title notes",
+        "description": "Name a new recording from the calendar event it overlaps, or from the transcript when recording ends. A title you type is left as it is.",
+        "backfill": "Generate titles for untitled notes",
+        "backfillDescription": "Apply the same naming to untitled notes already on this device.",
+        "backfillDone": "Updated {{count}} notes"
       }
     }
   },

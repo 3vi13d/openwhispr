@@ -74,6 +74,13 @@
         "screenshareDescription": "Как часто проверять демонстрацию экрана. Неизменные кадры пропускаются, заметное изменение сохраняется. По умолчанию 5 секунд.",
         "fallback": "Снимать основной экран, если окно встречи не найдено",
         "fallbackDescription": "Если выключено, снимок пропускается, пока у Teams, Zoom, Google Meet или Webex нет окна."
+      },
+      "autoTitle": {
+        "title": "Auto-title notes",
+        "description": "Name a new recording from the calendar event it overlaps, or from the transcript when recording ends. A title you type is left as it is.",
+        "backfill": "Generate titles for untitled notes",
+        "backfillDescription": "Apply the same naming to untitled notes already on this device.",
+        "backfillDone": "Updated {{count}} notes"
       }
     }
   },

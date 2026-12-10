@@ -614,6 +614,7 @@ const BOOLEAN_SETTINGS = new Set([
   "meetingSileroEnabled",
   "meetingAecEnabled",
   "meetingScreenshotsEnabled",
+  "autoTitleNotes",
   "meetingScreenshotFallbackToDisplay",
   "meetingMicChannelHintDismissed",
   "isSignedIn",
@@ -1271,6 +1272,7 @@ export interface SettingsState
   meetingSileroEnabled: boolean;
   meetingAecEnabled: boolean;
   meetingScreenshotsEnabled: boolean;
+  autoTitleNotes: boolean;
   meetingScreenshotFallbackToDisplay: boolean;
   meetingScreenshotGallerySparseSec: number;
   meetingScreenshotEdgeWindowSec: number;
@@ -1630,6 +1632,7 @@ export interface SettingsState
   setMeetingSileroEnabled: (value: boolean) => void;
   setMeetingAecEnabled: (value: boolean) => void;
   setMeetingScreenshotsEnabled: (value: boolean) => void;
+  setAutoTitleNotes: (value: boolean) => void;
   setMeetingScreenshotFallbackToDisplay: (value: boolean) => void;
   setMeetingScreenshotGallerySparseSec: (value: number) => void;
   setMeetingScreenshotEdgeWindowSec: (value: number) => void;
@@ -2153,6 +2156,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   meetingAecEnabled: readBoolean("meetingAecEnabled", false),
   // Meeting screenshots stay on this Mac. Off until the user opts in.
   meetingScreenshotsEnabled: readBoolean("meetingScreenshotsEnabled", false),
+  autoTitleNotes: readBoolean("autoTitleNotes", true),
   meetingScreenshotFallbackToDisplay: readBoolean("meetingScreenshotFallbackToDisplay", true),
   meetingScreenshotGallerySparseSec: clampIntervalSec(
     readNumber("meetingScreenshotGallerySparseSec", DEFAULT_GALLERY_SPARSE_SEC),
@@ -3057,6 +3061,11 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     if (isBrowser) localStorage.setItem("meetingScreenshotsEnabled", String(value));
     useSettingsStore.setState({ meetingScreenshotsEnabled: value });
     publishMeetingScreenshotSettings();
+  },
+  setAutoTitleNotes: (value: boolean) => {
+    if (isBrowser) localStorage.setItem("autoTitleNotes", String(value));
+    useSettingsStore.setState({ autoTitleNotes: value });
+    if (isBrowser) void window.electronAPI?.setAutoTitleNotes?.(value);
   },
   setMeetingScreenshotFallbackToDisplay: (value: boolean) => {
     if (isBrowser) localStorage.setItem("meetingScreenshotFallbackToDisplay", String(value));
@@ -5011,6 +5020,7 @@ export async function initializeSettings(): Promise<void> {
 
     try {
       publishMeetingScreenshotSettings();
+      void window.electronAPI?.setAutoTitleNotes?.(useSettingsStore.getState().autoTitleNotes);
     } catch (err) {
       logger.warn(
         "Failed to sync meeting screenshot settings on startup",

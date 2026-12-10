@@ -15,6 +15,7 @@ const { createMeetingAudioActivityMonitor } = require("./meetingAudioActivityMon
 const { broadcastToWindows } = require("./windowBroadcast");
 const { isIgnorableCaptureApp } = require("./meetingCaptureApps");
 const { mobileGoogleEventId } = require("./calendarNoteLink");
+const { pickRecordingCalendarEvent } = require("./meetingAutoTitle.js");
 
 const IMMINENT_THRESHOLD_MS = 5 * 60 * 1000;
 const AUTO_END_TICK_MS = 1000;
@@ -73,6 +74,8 @@ class MeetingDetectionEngine {
     this._pendingReminders = new Set();
     this._postRecordingCooldown = null;
     this._recordingSession = null;
+    // Renderer syncs the Note Recording toggle. On until it says otherwise.
+    this.autoTitleNotes = true;
     this._now = now;
     this._setInterval = setInterval;
     this._clearInterval = clearInterval;
@@ -814,9 +817,12 @@ class MeetingDetectionEngine {
     // running in it behind a new, empty one. Surface the live note instead.
     if (this._recordingSession) return this._showActiveRecordingNote(options);
 
-    const activeEvents = this.databaseManager.getActiveEvents();
-    if (activeEvents?.length > 0) {
-      return this.joinCalendarMeeting(activeEvents[0].id, "hotkey", options);
+    const matched =
+      this.autoTitleNotes !== false
+        ? this._eventForNewRecording()
+        : (this.databaseManager.getActiveEvents?.() ?? [])[0];
+    if (matched?.id) {
+      return this.joinCalendarMeeting(matched.id, "hotkey", options);
     }
 
     this._meetingModeActive = true;
@@ -847,6 +853,20 @@ class MeetingDetectionEngine {
       },
       options
     );
+  }
+
+  // Prefer a ranked overlap (underway, starting soon, or just started). Tests
+  // and older callers only stub getActiveEvents, which stays the fallback.
+  _eventForNewRecording() {
+    const now = this._now();
+    const near = this.databaseManager.getCalendarEventsForTitle?.(now);
+    if (Array.isArray(near) && near.length > 0) {
+      const picked = pickRecordingCalendarEvent(near, now);
+      if (picked) return picked;
+    }
+    const active = this.databaseManager.getActiveEvents?.() ?? [];
+    if (!active.length) return null;
+    return pickRecordingCalendarEvent(active, now) || active[0];
   }
 
   // Resolves with the org's refusal, if any, for the caller to explain.

@@ -74,6 +74,13 @@
         "screenshareDescription": "Wie oft ein geteilter Bildschirm geprüft wird. Unveränderte Bilder werden übersprungen; eine echte Änderung wird gespeichert. Standard sind 5 Sekunden.",
         "fallback": "Hauptbildschirm verwenden, wenn kein Besprechungsfenster gefunden wird",
         "fallbackDescription": "Wenn aus, wird ein Bild übersprungen, bis Teams, Zoom, Google Meet oder Webex ein Fenster hat."
+      },
+      "autoTitle": {
+        "title": "Auto-title notes",
+        "description": "Name a new recording from the calendar event it overlaps, or from the transcript when recording ends. A title you type is left as it is.",
+        "backfill": "Generate titles for untitled notes",
+        "backfillDescription": "Apply the same naming to untitled notes already on this device.",
+        "backfillDone": "Updated {{count}} notes"
       }
     }
   },

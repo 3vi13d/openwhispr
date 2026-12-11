@@ -2102,6 +2102,8 @@
         "disableAllDescription": "エラーメッセージ以外をすべて消音にする",
         "meetingDetection": "会議の検出",
         "meetingDetectionDescription": "会議が検出されたときに通知して録音を開始できるようにする",
+        "detectInPerson": "Detect in-person meetings from microphone audio",
+        "detectInPersonDescription": "When off, ambient sound never starts a meeting prompt. A Teams, Zoom, Slack huddle, Webex, FaceTime, or Meet call still can.",
         "ignoredApps": "無視するアプリ",
         "ignoredAppsDescription": "これらのアプリがマイクを使っても会議の確認を表示しません",
         "stopIgnoringApp": "無視をやめる",

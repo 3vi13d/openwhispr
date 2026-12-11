@@ -10,6 +10,7 @@ const BUNDLE_ID_MAP = {
   "com.microsoft.teams2": "teams",
   "com.cisco.webexmeetingsapp": "webex",
   "com.apple.FaceTime": "facetime",
+  "com.tinyspeck.slackmacgap": "slack",
 };
 
 const BUNDLE_APP_NAMES = {
@@ -17,6 +18,7 @@ const BUNDLE_APP_NAMES = {
   teams: "Microsoft Teams",
   webex: "Webex",
   facetime: "FaceTime",
+  slack: "Slack",
 };
 
 const MEETING_APPS = {
@@ -24,10 +26,12 @@ const MEETING_APPS = {
     { processKey: "zoom", appName: "Zoom", imageName: "cpthost.exe" },
     { processKey: "teams", appName: "Microsoft Teams", imageName: "ms-teams_modulehost.exe" },
     { processKey: "webex", appName: "Webex", imageName: "webexmeetingsapp.exe" },
+    { processKey: "slack", appName: "Slack", imageName: "slack.exe" },
   ],
   linux: [
     { processKey: "zoom", appName: "Zoom", imageName: "zoom" },
     { processKey: "teams", appName: "Microsoft Teams", imageName: "teams" },
+    { processKey: "slack", appName: "Slack", imageName: "slack" },
   ],
 };
 
@@ -140,9 +144,10 @@ class MeetingProcessDetector extends EventEmitter {
         { match: "microsoft teams", processKey: "teams" },
         { match: "webex", processKey: "webex" },
         { match: "facetime", processKey: "facetime" },
+        { match: "slack", processKey: "slack" },
       ];
       for (const { match, processKey } of darwinProcessNames) {
-        if (processList.some((p) => p.includes(match))) {
+        if (processList.some((p) => String(p).toLowerCase().includes(match))) {
           const appName = BUNDLE_APP_NAMES[processKey] || processKey;
           debugLogger.info("Initial scan: already running", { processKey, appName }, "meeting");
           this._updateDetection(processKey, appName, true);

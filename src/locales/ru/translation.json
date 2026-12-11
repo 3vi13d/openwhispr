@@ -2102,6 +2102,8 @@
         "disableAllDescription": "Отключить всё, кроме сообщений об ошибках",
         "meetingDetection": "Обнаружение встреч",
         "meetingDetectionDescription": "Уведомлять при обнаружении встречи для начала записи",
+        "detectInPerson": "Detect in-person meetings from microphone audio",
+        "detectInPersonDescription": "When off, ambient sound never starts a meeting prompt. A Teams, Zoom, Slack huddle, Webex, FaceTime, or Meet call still can.",
         "ignoredApps": "Игнорируемые приложения",
         "ignoredAppsDescription": "Обнаружение встреч не показывает запрос, когда эти приложения используют микрофон",
         "stopIgnoringApp": "Не игнорировать",

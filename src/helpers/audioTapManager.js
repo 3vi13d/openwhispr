@@ -118,7 +118,7 @@ class AudioTapManager {
     return this._requestPromise;
   }
 
-  async start({ onChunk, onError, onWarning } = {}) {
+  async start({ onChunk, onError, onWarning, chunkMs = DEFAULT_CHUNK_MS } = {}) {
     if (!this.isSupported()) {
       throw new Error("macOS 14.2 or later is required for native system audio capture.");
     }
@@ -144,7 +144,7 @@ class AudioTapManager {
 
     const child = spawn(
       binaryPath,
-      ["--sample-rate", String(DEFAULT_SAMPLE_RATE), "--chunk-ms", String(DEFAULT_CHUNK_MS)],
+      ["--sample-rate", String(DEFAULT_SAMPLE_RATE), "--chunk-ms", String(chunkMs)],
       { stdio: ["ignore", "pipe", "pipe"] }
     );
     this.process = child;

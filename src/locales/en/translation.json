@@ -2874,6 +2874,8 @@
         "disableAllDescription": "Silence everything except error messages",
         "meetingDetection": "Meeting detection",
         "meetingDetectionDescription": "Notify when a meeting is detected so you can start recording",
+        "detectInPerson": "Detect in-person meetings from microphone audio",
+        "detectInPersonDescription": "When off, ambient sound never starts a meeting prompt. A Teams, Zoom, Slack huddle, Webex, FaceTime, or Meet call still can.",
         "ignoredApps": "Ignored apps",
         "ignoredAppsDescription": "Meeting detection doesn't prompt when these apps use the microphone",
         "stopIgnoringApp": "Stop ignoring",

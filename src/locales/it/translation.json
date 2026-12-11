@@ -2102,6 +2102,8 @@
         "disableAllDescription": "Silenzia tutto tranne i messaggi di errore",
         "meetingDetection": "Rilevamento riunioni",
         "meetingDetectionDescription": "Avvisa quando viene rilevata una riunione per avviare la registrazione",
+        "detectInPerson": "Detect in-person meetings from microphone audio",
+        "detectInPersonDescription": "When off, ambient sound never starts a meeting prompt. A Teams, Zoom, Slack huddle, Webex, FaceTime, or Meet call still can.",
         "ignoredApps": "App ignorate",
         "ignoredAppsDescription": "Il rilevamento delle riunioni non avvisa quando queste app usano il microfono",
         "stopIgnoringApp": "Non ignorare più",

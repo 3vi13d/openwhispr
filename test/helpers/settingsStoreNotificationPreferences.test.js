@@ -54,6 +54,7 @@ test("startup syncs the full saved notification snapshot once", async (t) => {
       notifyMeetingDetection: true,
       notifyCalendarReminders: false,
       meetingProcessDetection: false,
+      detectInPersonMeetings: false,
       meetingDetectionIgnoredApps: [{ id: "orca.exe", name: "Orca" }],
     },
   ]);

@@ -10,6 +10,7 @@
  */
 
 import CoreAudio
+import CoreMediaIO
 import Foundation
 
 enum ListenerMode {
@@ -79,6 +80,132 @@ func printDefaultInputDevice() -> Int32 {
         let json = String(data: data, encoding: .utf8)
     else {
         emitError("Failed to encode the default input device")
+        return 1
+    }
+    emit(json)
+    return 0
+}
+
+func fourCC(_ value: UInt32) -> String {
+    let bytes: [UInt8] = [
+        UInt8((value >> 24) & 0xff),
+        UInt8((value >> 16) & 0xff),
+        UInt8((value >> 8) & 0xff),
+        UInt8(value & 0xff),
+    ]
+    return String(bytes: bytes, encoding: .ascii) ?? ""
+}
+
+func defaultDevice(_ selector: AudioObjectPropertySelector) -> AudioDeviceID? {
+    var address = AudioObjectPropertyAddress(
+        mSelector: selector,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    var deviceID = AudioDeviceID(kAudioObjectUnknown)
+    var dataSize = UInt32(MemoryLayout<AudioDeviceID>.size)
+    let status = AudioObjectGetPropertyData(
+        AudioObjectID(kAudioObjectSystemObject),
+        &address,
+        0,
+        nil,
+        &dataSize,
+        &deviceID
+    )
+    guard status == noErr, deviceID != kAudioObjectUnknown else { return nil }
+    return deviceID
+}
+
+func transportType(_ deviceID: AudioDeviceID) -> String {
+    var address = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyTransportType,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    var value: UInt32 = 0
+    var dataSize = UInt32(MemoryLayout<UInt32>.size)
+    guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &dataSize, &value) == noErr else {
+        return ""
+    }
+    return fourCC(value).trimmingCharacters(in: .whitespaces)
+}
+
+// Cameras only. Screen-capture devices stay out of this check.
+func cameraIsRunningSomewhere() -> Bool {
+    var allow: UInt32 = 0
+    var allowAddress = CMIOObjectPropertyAddress(
+        mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyAllowScreenCaptureDevices),
+        mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
+        mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain)
+    )
+    var allowSize = UInt32(MemoryLayout<UInt32>.size)
+    _ = CMIOObjectSetPropertyData(
+        CMIOObjectID(kCMIOObjectSystemObject),
+        &allowAddress,
+        0,
+        nil,
+        allowSize,
+        &allow
+    )
+
+    var address = CMIOObjectPropertyAddress(
+        mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices),
+        mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
+        mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain)
+    )
+    var dataSize: UInt32 = 0
+    let system = CMIOObjectID(kCMIOObjectSystemObject)
+    guard CMIOObjectGetPropertyDataSize(system, &address, 0, nil, &dataSize) == noErr, dataSize > 0 else {
+        return false
+    }
+    let count = Int(dataSize) / MemoryLayout<CMIODeviceID>.size
+    var devices = [CMIODeviceID](repeating: 0, count: count)
+    var used: UInt32 = 0
+    guard CMIOObjectGetPropertyData(system, &address, 0, nil, dataSize, &used, &devices) == noErr else {
+        return false
+    }
+    for device in devices {
+        var running: UInt32 = 0
+        var runningSize = UInt32(MemoryLayout<UInt32>.size)
+        var runningUsed: UInt32 = 0
+        var runningAddress = CMIOObjectPropertyAddress(
+            mSelector: CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere),
+            mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeWildcard),
+            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain)
+        )
+        if CMIOObjectHasProperty(device, &runningAddress),
+           CMIOObjectGetPropertyData(
+            device,
+            &runningAddress,
+            0,
+            nil,
+            runningSize,
+            &runningUsed,
+            &running
+           ) == noErr,
+           running != 0 {
+            return true
+        }
+    }
+    return false
+}
+
+func printCallSignals() -> Int32 {
+    let input = defaultDevice(kAudioHardwarePropertyDefaultInputDevice)
+    let output = defaultDevice(kAudioHardwarePropertyDefaultOutputDevice)
+    let payload: [String: Any] = [
+        "inputRunning": input.map(isDeviceRunning) ?? false,
+        "cameraRunning": cameraIsRunningSomewhere(),
+        "outputTransport": output.map(transportType) ?? "",
+        "outputName": output.flatMap { stringProperty($0, selector: kAudioObjectPropertyName) } ?? "",
+        "inputTransport": input.map(transportType) ?? "",
+        "inputName": input.flatMap { stringProperty($0, selector: kAudioObjectPropertyName) } ?? "",
+    ]
+    guard
+        let data = try? JSONSerialization.data(withJSONObject: payload),
+        let json = String(data: data, encoding: .utf8)
+    else {
+        emitError("Failed to encode call signals")
         return 1
     }
     emit(json)
@@ -616,6 +743,10 @@ do {
 #else
 if CommandLine.arguments.contains("--print-default-input") {
     exit(printDefaultInputDevice())
+}
+
+if CommandLine.arguments.contains("--call-signals") {
+    exit(printCallSignals())
 }
 
 setupSignalHandlers()

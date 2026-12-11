@@ -2102,6 +2102,8 @@
         "disableAllDescription": "静音除错误消息外的所有内容",
         "meetingDetection": "会议检测",
         "meetingDetectionDescription": "检测到会议时通知您以便开始录音",
+        "detectInPerson": "Detect in-person meetings from microphone audio",
+        "detectInPersonDescription": "When off, ambient sound never starts a meeting prompt. A Teams, Zoom, Slack huddle, Webex, FaceTime, or Meet call still can.",
         "ignoredApps": "已忽略的应用",
         "ignoredAppsDescription": "这些应用使用麦克风时，会议检测不会提示",
         "stopIgnoringApp": "取消忽略",

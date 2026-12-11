@@ -104,22 +104,36 @@ test("the saved snapshot drives both detectors", async () => {
   applied.length = 0;
   await sync({ ...ENABLED_SNAPSHOT, meetingProcessDetection: false });
   assert.equal(target.meetingProcessDetection, false);
-  assert.deepEqual(applied, [{ audioDetection: true, processDetection: false }]);
+  assert.deepEqual(applied, [
+    { audioDetection: false, inPersonDetection: false, processDetection: false },
+  ]);
 
   applied.length = 0;
   await sync(ENABLED_SNAPSHOT);
-  assert.deepEqual(applied, [{ audioDetection: true, processDetection: true }]);
+  assert.deepEqual(applied, [
+    { audioDetection: false, inPersonDetection: false, processDetection: true },
+  ]);
+
+  applied.length = 0;
+  await sync({ ...ENABLED_SNAPSHOT, detectInPersonMeetings: true });
+  assert.deepEqual(applied, [
+    { audioDetection: true, inPersonDetection: true, processDetection: true },
+  ]);
 
   applied.length = 0;
   await sync({ ...ENABLED_SNAPSHOT, notifyMeetingDetection: false });
-  assert.deepEqual(applied, [{ audioDetection: false, processDetection: false }]);
+  assert.deepEqual(applied, [
+    { audioDetection: false, inPersonDetection: false, processDetection: false },
+  ]);
 });
 
 test("a partial update re-derives from the retained state", async () => {
   await sync(ENABLED_SNAPSHOT);
   applied.length = 0;
   await sync({ notificationsEnabled: false });
-  assert.deepEqual(applied, [{ audioDetection: false, processDetection: false }]);
+  assert.deepEqual(applied, [
+    { audioDetection: false, inPersonDetection: false, processDetection: false },
+  ]);
   assert.equal(target.windowManager.notificationPrefs.notifyMeetingDetection, true);
 });
 

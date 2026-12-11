@@ -447,6 +447,14 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onNoteUpdated: registerListener("note-updated", (callback) => (_event, note) => callback(note)),
   onNoteDeleted: registerListener("note-deleted", (callback) => (_event, data) => callback(data)),
   onNoteSynced: registerListener("note-synced", (callback) => (_event, note) => callback(note)),
+  onFolderCreated: registerListener(
+    "folder-created",
+    (callback) => (_event, folder) => callback(folder)
+  ),
+  onFolderRenamed: registerListener(
+    "folder-renamed",
+    (callback) => (_event, folder) => callback(folder)
+  ),
   onFolderSynced: registerListener(
     "folder-synced",
     (callback) => (_event, folder) => callback(folder)
@@ -625,6 +633,26 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getSpeakerProfiles: () => ipcRenderer.invoke("get-speaker-profiles"),
   attachSpeakerEmail: (profileId, email) =>
     ipcRenderer.invoke("attach-speaker-email", profileId, email),
+  mergeNoteSpeakers: (
+    noteId,
+    sourceSpeakerId,
+    targetSpeakerId,
+    targetDisplayName,
+    targetProfileId
+  ) =>
+    ipcRenderer.invoke(
+      "merge-note-speakers",
+      noteId,
+      sourceSpeakerId,
+      targetSpeakerId,
+      targetDisplayName,
+      targetProfileId
+    ),
+  deleteSpeakerProfile: (profileId) => ipcRenderer.invoke("delete-speaker-profile", profileId),
+  renameSpeakerProfile: (profileId, displayName, email) =>
+    ipcRenderer.invoke("rename-speaker-profile", profileId, displayName, email),
+  mergeSpeakerProfiles: (targetProfileId, sourceProfileId) =>
+    ipcRenderer.invoke("merge-speaker-profiles", targetProfileId, sourceProfileId),
   saveNoteSpeakerEmbeddings: (noteId, embeddings) =>
     ipcRenderer.invoke("save-note-speaker-embeddings", noteId, embeddings),
 

@@ -173,6 +173,8 @@ export interface NoteRecordingProviderModel {
 export interface NoteRecordingProvider {
   id: string;
   name: string;
+  model?: string;
+  defaultModel?: string;
   models: NoteRecordingProviderModel[];
 }
 
@@ -213,7 +215,7 @@ export interface DictationRealtimeSessionOptions {
 export interface DictationLanguageMetadata {
   language: string | null;
   languageConfidence: number | null;
-  // Sum of detector scores for Orukeet's 25 languages, not a calibrated probability.
+  // Sum of detector scores for Hosted STT's 25 languages, not a calibrated probability.
   languageSupportedScore?: number;
   languageAudioSeconds?: number;
 }
@@ -1485,8 +1487,8 @@ export interface ScreenRecordingAccessResult {
 
 export type CloudReasonPurpose = "cleanup" | "assistant" | "translation" | "noteFormatting";
 
-// Orukeet's audio language estimate, reported for the backend's per-user gate.
-export interface OrukeetLanguageRoutingTelemetry {
+// Hosted STT's audio language estimate, reported for the backend's per-user gate.
+export interface HostedSttLanguageRoutingTelemetry {
   version: 1;
   mode: "shadow" | "supported-0.30" | "supported-0.10";
   auto: boolean;
@@ -1502,18 +1504,18 @@ export interface OrukeetLanguageRoutingTelemetry {
   selectedFallback: boolean;
   fallbackAvailable: boolean;
 }
-export interface OrukeetCleanupTelemetry {
+export interface HostedSttCleanupTelemetry {
   status: "complete" | "fallback" | "skipped";
-  model?: "gemma-4-12b";
+  model?: string;
   processingMs?: number;
   queueMs?: number;
   firstTextMs?: number;
   inputTokens?: number;
   outputTokens?: number;
 }
-export interface OrukeetTelemetry {
-  orukeetLanguageRouting?: OrukeetLanguageRoutingTelemetry;
-  orukeetCleanup?: OrukeetCleanupTelemetry;
+export interface HostedSttTelemetry {
+  hostedSttLanguageRouting?: HostedSttLanguageRoutingTelemetry;
+  hostedSttCleanup?: HostedSttCleanupTelemetry;
 }
 
 export interface SttDetectedLanguageFields {
@@ -2122,9 +2124,9 @@ declare global {
             dictation?: { mode: string };
             notes?: { mode: string };
             streamingProvider?: string;
-            orukeetPipeline?: "gemma12";
+            hostedSttPipeline?: string;
             geminiPipeline?: "gemma12" | "gemma31";
-            orukeetLanguageRouting?: "off" | "shadow" | "supported-0.30" | "supported-0.10";
+            hostedSttLanguageRouting?: "off" | "shadow" | "supported-0.30" | "supported-0.10";
           } & PolicyFailureMetadata)
         | null
       >;
@@ -2741,6 +2743,8 @@ declare global {
       onNoteUpdated?: (callback: (note: NoteItem) => void) => () => void;
       onNoteDeleted?: (callback: (payload: { id: number }) => void) => () => void;
       onNoteSynced?: (callback: (note: NoteItem) => void) => () => void;
+      onFolderCreated?: (callback: (folder: FolderItem) => void) => () => void;
+      onFolderRenamed?: (callback: (folder: FolderItem) => void) => () => void;
       onFolderSynced?: (callback: (folder: FolderItem) => void) => () => void;
       // noteIds: the notes the delete took with the folder (main's own delete and pulled ones).
       onFolderDeleted?: (
@@ -3617,7 +3621,7 @@ declare global {
           // Why a managed-streaming user's dictation went batch (rollout metric).
           streamingFallbackReason?: string;
         } & SttDetectedLanguageFields &
-          OrukeetTelemetry
+          HostedSttTelemetry
       ) => Promise<
         {
           success: boolean;
@@ -3650,7 +3654,7 @@ declare global {
           cleanupScript?: ChineseScriptTarget;
           streamingFallbackReason?: string;
         } & SttDetectedLanguageFields &
-          OrukeetTelemetry
+          HostedSttTelemetry
       ) => Promise<{
         success: boolean;
         text?: string;
@@ -3683,7 +3687,7 @@ declare global {
           analyticsWordCount?: number;
           analyticsCounterVersion?: number;
         } & SttDetectedLanguageFields &
-          OrukeetTelemetry
+          HostedSttTelemetry
       ) => Promise<{
         success: boolean;
         wordsUsed?: number;
@@ -3788,11 +3792,13 @@ declare global {
           purpose?: "dictation" | "upload";
           fourierAccount?: string;
           language?: string;
+          prompt?: string;
         }
       ) => Promise<
         {
           success: boolean;
           text?: string;
+          segments?: Array<{ text: string; start: number; end: number }>;
           warning?: string;
           failedChunks?: number;
           totalChunks?: number;
@@ -4312,6 +4318,7 @@ declare global {
 
       // Meeting transcription (streaming, dual-channel)
       meetingTranscriptionPrepare?: (options: {
+        sessionId?: string;
         enterpriseSetupMode?: ManagedEnterpriseRequestContext["setupMode"];
         enterpriseIdentity?: Pick<
           ManagedEnterpriseRequestContext,
@@ -4323,6 +4330,7 @@ declare global {
         model?: string;
         sarvamMode?: SarvamMode;
         language?: string;
+        keyterms?: string[];
       }) => Promise<{ success: boolean; alreadyPrepared?: boolean } & PolicyFailureMetadata>;
       meetingTranscriptionStart?: (options: {
         enterpriseSetupMode?: ManagedEnterpriseRequestContext["setupMode"];
@@ -4336,6 +4344,7 @@ declare global {
         model?: string;
         sarvamMode?: SarvamMode;
         language?: string;
+        keyterms?: string[];
         noteId?: number | null;
         sessionId: string;
         autoEndEligible: boolean;
@@ -4523,6 +4532,8 @@ declare global {
             speakerStatus?: "provisional" | "confirmed" | "suggested" | "locked";
             speakerLocked?: boolean;
             speakerLockSource?: "user" | "diarization" | "suggestion";
+            splitGroupId?: string;
+            splitParentText?: string;
           }>;
           speakerEmbeddings?: Record<string, number[]> | null;
           removedSegments?: RemovedTranscriptSegment[];
@@ -4569,6 +4580,49 @@ declare global {
           display_name: string;
           email: string | null;
           sample_count: number;
+          created_at: string;
+          updated_at: string;
+        };
+      }>;
+      mergeNoteSpeakers?: (
+        noteId: number,
+        sourceSpeakerId: string,
+        targetSpeakerId: string,
+        targetDisplayName?: string | null,
+        targetProfileId?: number | null
+      ) => Promise<{ success: boolean; profileId?: number | null; error?: string }>;
+      deleteSpeakerProfile?: (
+        profileId: number
+      ) => Promise<{ success: boolean; deleted?: boolean; error?: string }>;
+      renameSpeakerProfile?: (
+        profileId: number,
+        displayName: string,
+        email?: string | null
+      ) => Promise<{
+        success: boolean;
+        error?: string;
+        profile?: {
+          id: number;
+          display_name: string;
+          email: string | null;
+          sample_count: number;
+          created_at: string;
+          updated_at: string;
+        };
+      }>;
+      mergeSpeakerProfiles?: (
+        targetProfileId: number,
+        sourceProfileId: number
+      ) => Promise<{
+        success: boolean;
+        error?: string;
+        profile?: {
+          id: number;
+          display_name: string;
+          email: string | null;
+          sample_count: number;
+          created_at: string;
+          updated_at: string;
         };
       }>;
       saveNoteSpeakerEmbeddings?: (

@@ -17,6 +17,11 @@ export interface MeetingTiming {
 // imported transcripts can carry epoch milliseconds instead.
 const EPOCH_MS_THRESHOLD = 1e11;
 
+// A note can hold several recording sessions whose clocks each restart at 0.
+// A fall of more than this from the running high mark begins a new session;
+// smaller dips are segments arriving slightly out of order.
+const SESSION_RESET_DROP_SECONDS = 30;
+
 function transcriptSpanSeconds(transcript: string | null): number | null {
   if (!transcript || !transcript.trim().startsWith("[")) return null;
   let parsed: unknown;
@@ -26,25 +31,47 @@ function transcriptSpanSeconds(transcript: string | null): number | null {
     return null;
   }
   if (!Array.isArray(parsed)) return null;
-  const stamps: number[] = [];
+  const segments: { start: number | null; stamps: number[] }[] = [];
   for (const seg of parsed) {
     if (!seg || typeof seg !== "object") continue;
     const s = seg as { timestamp?: unknown; endTimestamp?: unknown };
-    for (const v of [s.timestamp, s.endTimestamp]) {
-      if (typeof v === "number" && Number.isFinite(v)) stamps.push(v);
-    }
+    const isStamp = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+    const stamps = [s.timestamp, s.endTimestamp].filter(isStamp);
+    if (stamps.length > 0)
+      segments.push({ start: isStamp(s.timestamp) ? s.timestamp : null, stamps });
   }
-  if (stamps.length === 0) return null;
-  const max = Math.max(...stamps);
-  const min = Math.min(...stamps);
-  const span = min > EPOCH_MS_THRESHOLD ? (max - min) / 1000 : max - Math.min(min, 0);
-  return span > 0 ? span : null;
+  if (segments.length === 0) return null;
+  const all = segments.flatMap((seg) => seg.stamps);
+  const overallMin = Math.min(...all);
+  if (overallMin > EPOCH_MS_THRESHOLD) {
+    const span = (Math.max(...all) - overallMin) / 1000;
+    return span > 0 ? span : null;
+  }
+  // Each session runs from its recording start (0) to its last timestamp.
+  let total = 0;
+  let sessionMax = 0;
+  let sessionStarted = false;
+  for (const seg of segments) {
+    if (
+      sessionStarted &&
+      seg.start !== null &&
+      sessionMax - seg.start > SESSION_RESET_DROP_SECONDS
+    ) {
+      total += sessionMax;
+      sessionMax = 0;
+    }
+    sessionStarted = true;
+    sessionMax = Math.max(sessionMax, ...seg.stamps);
+  }
+  total += sessionMax;
+  return total > 0 ? total : null;
 }
 
 /**
  * When a meeting started and how long it ran, from stored data only.
  * Start is the note's creation time (set when recording starts). Duration is
- * audio_duration_seconds when present, otherwise the last transcript segment.
+ * audio_duration_seconds when present, otherwise the last transcript timestamp of each
+ * recording session (clocks that restart at 0 start a new one), added together.
  */
 export function meetingTiming(note: TimingNote): MeetingTiming | null {
   const start = normalizeDbDate(note.created_at);

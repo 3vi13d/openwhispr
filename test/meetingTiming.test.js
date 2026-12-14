@@ -49,3 +49,22 @@ test("formats list and summary lines", () => {
   const summary = formatMeetingSummaryMeta(note(), "en-US");
   assert.match(summary, /^14 Dec 2026 · .+–.+ · 47 min$/);
 });
+
+test("timestamps that reset to 0 are summed per recording session", () => {
+  // A 10 AM call (0-2570 s), then a separate call whose clock restarted at 0.
+  const first = [seg(0), seg(1200), seg(2570)];
+  const second = [seg(0), seg(900), seg(1800, { endTimestamp: 1810 })];
+  const t = meetingTiming(note({ transcript: JSON.stringify([...first, ...second]) }));
+  assert.equal(Math.round(t.durationSeconds), 2570 + 1810);
+  const three = meetingTiming(
+    note({ transcript: JSON.stringify([seg(0), seg(600), seg(5), seg(300), seg(2), seg(100)]) })
+  );
+  assert.equal(Math.round(three.durationSeconds), 600 + 300 + 100);
+});
+
+test("small out-of-order timestamps inside one recording are not a new session", () => {
+  const t = meetingTiming(
+    note({ transcript: JSON.stringify([seg(5), seg(100), seg(98), seg(2810)]) })
+  );
+  assert.equal(Math.round(t.durationSeconds), 2810);
+});

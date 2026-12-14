@@ -15,6 +15,9 @@ import { usePolicyModeOptions, usePolicySnapshot } from "../../hooks/usePolicy";
 import { isModeAllowedByPolicy } from "../../stores/policyRules";
 import { requestSignIn } from "../../utils/requestSignIn";
 import { backfillUntitledNoteTitles } from "../../helpers/meetingAutoTitleClient";
+import { backfillRecentSummaries } from "../../stores/autoSummaryStore";
+import { isNoteRecorder } from "../../utils/noteRecorder";
+import { useAuth } from "../../hooks/useAuth";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { InferenceModeSelector, SettingsRow } from "../ui/SettingsSection";
@@ -128,6 +131,59 @@ function ScreenshotInterval({
         onChange={(event) => onChange(Number(event.target.value))}
       />
     </SettingsRow>
+  );
+}
+
+function MeetingAutoSummarySettings() {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const enabled = useSettingsStore((s) => s.autoSummarizeMeetings);
+  const setEnabled = useSettingsStore((s) => s.setAutoSummarizeMeetings);
+  const [busy, setBusy] = useState(false);
+  const [queued, setQueued] = useState<number | null>(null);
+
+  const backfill = async () => {
+    if (busy) return;
+    setBusy(true);
+    setQueued(null);
+    try {
+      setQueued(await backfillRecentSummaries((note) => isNoteRecorder(note, user?.id)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <SettingsRow
+        label={t("settings.meeting.autoSummary.title")}
+        description={t("settings.meeting.autoSummary.description")}
+      >
+        <Toggle
+          ariaLabel={t("settings.meeting.autoSummary.title")}
+          checked={enabled}
+          onChange={setEnabled}
+        />
+      </SettingsRow>
+      <SettingsRow
+        label={t("settings.meeting.autoSummary.backfill")}
+        description={
+          queued == null
+            ? t("settings.meeting.autoSummary.backfillDescription")
+            : t("settings.meeting.autoSummary.backfillDone", { count: queued })
+        }
+      >
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void backfill()}
+          disabled={busy || !enabled}
+        >
+          {busy ? t("controlPanel.loading") : t("settings.meeting.autoSummary.backfill")}
+        </Button>
+      </SettingsRow>
+    </>
   );
 }
 
@@ -529,6 +585,7 @@ export function MeetingTranscriptionPanel() {
       <MeetingMicChannelRow />
       <MeetingEchoCancellationRow />
       <MeetingAutoTitleSettings />
+      <MeetingAutoSummarySettings />
       <MeetingFloatingIndicatorSettings />
       <MeetingScreenshotSettings />
     </div>

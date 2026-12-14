@@ -3563,6 +3563,15 @@ export async function stopRecording(
             autoTitleAfterRecording(recordingNoteId, recordedAt)
           )
           .catch(() => {});
+        // The AI summary is written once the speaker labels settle; the meeting
+        // card shows "Generating summary" until it lands.
+        const spokenText =
+          latestSegments.map((segment) => segment.text).join(" ") || stopTranscript || "";
+        void import("./autoSummaryStore")
+          .then(({ requestAutoSummaryAfterRecording }) =>
+            requestAutoSummaryAfterRecording(recordingNoteId, spokenText)
+          )
+          .catch(() => {});
       }
 
       if (

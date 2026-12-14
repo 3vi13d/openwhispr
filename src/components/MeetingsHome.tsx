@@ -52,8 +52,8 @@ function openView(note: Pick<NoteItem, "enhanced_content">): NoteOpenView {
   return hasMeetingSummary(note) ? "enhanced" : "transcript";
 }
 
-function noteTime(updatedAt: string, locale: string): string {
-  const date = normalizeDbDate(updatedAt);
+function noteTime(createdAt: string, locale: string): string {
+  const date = normalizeDbDate(createdAt);
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
 }
@@ -139,12 +139,12 @@ function MeetingsHome({ userName, onOpenNote, onOpenIntegrations }: MeetingsHome
 
   const groupedNotes = useMemo(() => {
     const ordered = [...notes].sort(
-      (a, b) => normalizeDbDate(b.updated_at).getTime() - normalizeDbDate(a.updated_at).getTime()
+      (a, b) => normalizeDbDate(b.created_at).getTime() - normalizeDbDate(a.created_at).getTime()
     );
     const groups: { label: string; items: NoteItem[] }[] = [];
     let currentLabel: string | null = null;
     for (const note of ordered) {
-      const label = formatDateGroup(note.updated_at, t, locale);
+      const label = formatDateGroup(note.created_at, t, locale);
       if (label !== currentLabel) {
         groups.push({ label, items: [note] });
         currentLabel = label;
@@ -353,7 +353,7 @@ function MeetingsHome({ userName, onOpenNote, onOpenIntegrations }: MeetingsHome
                           className="flex min-w-0 flex-1 items-start gap-3 text-start focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus/30"
                         >
                           <span className="w-24 shrink-0 pt-0.5 text-xs tabular-nums text-secondary">
-                            <span className="block">{noteTime(note.updated_at, locale)}</span>
+                            <span className="block">{noteTime(note.created_at, locale)}</span>
                             {meetingMeta && (
                               <span className="mt-0.5 block text-[11px] leading-snug text-secondary/80">
                                 {meetingMeta}

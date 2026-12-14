@@ -287,3 +287,29 @@ test("a live recording shows stop instead of starting another", async (t) => {
   assert.equal(globalThis.__stopped, 1);
   assert.equal(globalThis.__starts, 0);
 });
+
+test("the time column shows when a meeting started, and the list follows start time", async (t) => {
+  const { render, container } = await mount(t);
+  const clock = (iso) =>
+    new Date(iso).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" });
+  const early = { created: "2026-09-30T10:00:00.000Z", updated: "2026-09-30T19:33:00.000Z" };
+  const late = { created: "2026-09-30T17:00:00.000Z", updated: "2026-09-30T17:45:00.000Z" };
+  globalThis.__notes = [
+    {
+      ...note(7, "Early call", early.updated, { transcript: "a" }),
+      created_at: early.created,
+    },
+    {
+      ...note(8, "Late call", late.updated, { transcript: "b" }),
+      created_at: late.created,
+    },
+  ];
+
+  await render();
+  const text = container.textContent;
+  // The summary landing at 19:33 must not move the early call or relabel it.
+  assert.ok(text.indexOf("Late call") < text.indexOf("Early call"));
+  assert.ok(text.includes(clock(early.created)), "shows the early call's start time");
+  assert.ok(text.includes(clock(late.created)), "shows the late call's start time");
+  assert.equal(text.includes(clock(early.updated)), false, "does not show the update time");
+});

@@ -27,3 +27,10 @@ declare module "*.gif" {
   const src: string;
   export default src;
 }
+
+// Injected by src/vite.config.mjs at build time (Ed fork build stamp).
+declare global {
+  const __ED_BUILD_INFO__: { sha: string; branch: string; built: string };
+}
+
+export {};

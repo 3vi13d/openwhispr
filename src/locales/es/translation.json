@@ -2277,6 +2277,8 @@
         "checkForUpdates": "Buscar actualizaciones",
         "checking": "Verificando...",
         "currentVersion": "Versión actual",
+        "edVersion": "Ed Version",
+        "edVersionDescription": "Ed's custom build",
         "devMode": "Ejecutando en modo desarrollo",
         "dialogs": {
           "almostThere": {

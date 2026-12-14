@@ -2225,6 +2225,8 @@
         "checkForUpdates": "Проверить обновления",
         "checking": "Проверка...",
         "currentVersion": "Текущая версия",
+        "edVersion": "Ed Version",
+        "edVersionDescription": "Ed's custom build",
         "devMode": "Запущено в режиме разработки",
         "dialogs": {
           "almostThere": {

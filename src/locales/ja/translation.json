@@ -2225,6 +2225,8 @@
         "checkForUpdates": "アップデートを確認",
         "checking": "確認中...",
         "currentVersion": "現在のバージョン",
+        "edVersion": "Ed Version",
+        "edVersionDescription": "Ed's custom build",
         "devMode": "開発モードで実行中",
         "dialogs": {
           "almostThere": {

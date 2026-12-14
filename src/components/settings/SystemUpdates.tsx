@@ -14,6 +14,9 @@ import { KeepAlive } from "./KeepAlive";
 import { updatePolicyMessageKey } from "../../utils/updatePolicyMessage";
 import type { ReleaseNotes } from "../../types/electron";
 
+const ED_BUILD_LABEL =
+  "ed-" + __ED_BUILD_INFO__.sha + " · " + __ED_BUILD_INFO__.branch + " · built " + __ED_BUILD_INFO__.built;
+
 const RELEASE_NOTE_TAGS = new Set([
   "p",
   "div",
@@ -198,6 +201,17 @@ const SystemUpdates = React.memo(function SystemUpdates({
                 <Badge variant="outline">{t("settingsPage.general.updates.badges.latest")}</Badge>
               )}
             </div>
+          </SettingsRow>
+        </SettingsPanelRow>
+
+        <SettingsPanelRow>
+          <SettingsRow
+            label={t("settingsPage.general.updates.edVersion")}
+            description={t("settingsPage.general.updates.edVersionDescription")}
+          >
+            <span dir="ltr" className="text-xs tabular-nums text-secondary font-mono">
+              {ED_BUILD_LABEL}
+            </span>
           </SettingsRow>
         </SettingsPanelRow>
 

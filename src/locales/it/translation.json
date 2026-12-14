@@ -2225,6 +2225,8 @@
         "checkForUpdates": "Controlla aggiornamenti",
         "checking": "Verifica...",
         "currentVersion": "Versione corrente",
+        "edVersion": "Ed Version",
+        "edVersionDescription": "Ed's custom build",
         "devMode": "In esecuzione in modalità sviluppo",
         "dialogs": {
           "almostThere": {

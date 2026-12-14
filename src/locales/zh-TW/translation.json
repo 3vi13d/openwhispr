@@ -2225,6 +2225,8 @@
         "checkForUpdates": "檢查更新",
         "checking": "檢查中...",
         "currentVersion": "目前版本",
+        "edVersion": "Ed Version",
+        "edVersionDescription": "Ed's custom build",
         "devMode": "正在開發模式中執行",
         "dialogs": {
           "almostThere": {

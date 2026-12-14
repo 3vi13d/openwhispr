@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
+import { execSync } from "child_process";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,6 +21,27 @@ const parseDevServerPort = (rawPort) => {
   return parsedPort;
 };
 
+
+// Ed fork build stamp shown in Settings > System > Updates ("Ed Version").
+const gitOut = (args) => {
+  try {
+    return execSync("git " + args, { cwd: __dirname, stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim();
+  } catch {
+    return "";
+  }
+};
+const edBuildInfo = () => {
+  const sha = gitOut("rev-parse --short HEAD") || "unknown";
+  const branch = gitOut("rev-parse --abbrev-ref HEAD") || "unknown";
+  const dirty = gitOut("status --porcelain") ? "-dirty" : "";
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const built = [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-") + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  return { sha: sha + dirty, branch, built };
+};
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const envDir = path.resolve(__dirname, "..");
@@ -28,6 +50,9 @@ export default defineConfig(({ mode }) => {
   const devServerPort = parseDevServerPort(rawPort);
 
   return {
+    define: {
+      __ED_BUILD_INFO__: JSON.stringify(edBuildInfo()),
+    },
     plugins: [
       react(),
       tailwindcss(),

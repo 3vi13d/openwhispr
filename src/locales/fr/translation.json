@@ -3003,6 +3003,8 @@
         "checkForUpdates": "Rechercher les mises à jour",
         "checking": "Vérification...",
         "currentVersion": "Version actuelle",
+        "edVersion": "Ed Version",
+        "edVersionDescription": "Ed's custom build",
         "devMode": "Exécution en mode développement",
         "dialogs": {
           "almostThere": {

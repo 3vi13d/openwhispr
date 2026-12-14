@@ -126,6 +126,37 @@ test("a live macOS initial scan still reports already-running meeting apps", asy
   detector.stop();
 });
 
+test("Teams widgets and Apple's FaceTime daemons are not the apps being open", async () => {
+  const { detector, releaseScan } = loadDetector("darwin");
+  detector.start();
+  releaseScan([
+    "com.apple.FaceTime.FTConversationService",
+    "facetimemessagestored",
+    "TeamsWidgetExtension",
+    "Microsoft Teams WebView",
+    "MSTeamsAudioDevice.driver",
+    "slackhelper",
+  ]);
+  await settle();
+  assert.deepEqual(detector.getDetectedProcesses(), []);
+  detector.stop();
+});
+
+test("the real Teams, FaceTime and Zoom executables are detected by exact name", async () => {
+  const { detector, releaseScan } = loadDetector("darwin");
+  detector.start();
+  releaseScan(["MSTeams", "FaceTime", "zoom.us"]);
+  await settle();
+  assert.deepEqual(
+    detector
+      .getDetectedProcesses()
+      .map((entry) => entry.processKey)
+      .sort(),
+    ["facetime", "teams", "zoom"]
+  );
+  detector.stop();
+});
+
 test("a live macOS scan reports Slack by name", async () => {
   const { detector, releaseScan } = loadDetector("darwin");
   detector.start();

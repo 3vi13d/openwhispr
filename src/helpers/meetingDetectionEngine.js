@@ -71,6 +71,7 @@ class MeetingDetectionEngine {
       clearTimeout = global.clearTimeout,
       isMeetingRecordingDisabled = () => false,
       onStartRefused = () => {},
+      liveSignalOptions = {},
     } = {}
   ) {
     this._isMeetingRecordingDisabled = isMeetingRecordingDisabled;
@@ -107,6 +108,7 @@ class MeetingDetectionEngine {
       setInterval,
       clearInterval,
       onEvidence: (evidence) => this._onLiveEvidence(evidence),
+      ...liveSignalOptions,
     });
     // True only between controller.beginSession and endSession — meeting audio
     // starts streaming before the session is registered, and chunks fed to the
@@ -1123,6 +1125,12 @@ class MeetingDetectionEngine {
     this._notificationQueue = [];
     // Queued before its note opened, so the check on arrival couldn't catch it.
     const pending = queued.filter(({ source, key, data }) => {
+      // A call prompt held back during a dictation is judged again now. The
+      // evidence that queued it may be gone.
+      if (!this._stillQualifies(source, data)) {
+        this.activeDetections.delete(`${source}:${key}`);
+        return false;
+      }
       if (!this._belongsToMeetingNote(source, key) && this._refreshReminder(data)) return true;
       this.activeDetections.delete(`${source}:${key}`);
       return false;
@@ -1138,6 +1146,31 @@ class MeetingDetectionEngine {
     const detectionId = `${best.source}:${best.key}`;
     const detection = this.activeDetections.get(detectionId);
     if (detection) this._showPrompt(detectionId, best.source, best.key, best.data);
+  }
+
+  // Calendar reminders keep their own rules. Anything else must still pass the
+  // call score on current evidence, not the evidence it was queued with.
+  _stillQualifies(source, data) {
+    if (source === "calendar") return true;
+    const inPerson = this.preferences.inPersonDetection || this.preferences.audioDetection;
+    const identity = {};
+    const fields = ["processKey", "apps", "title", "windowTitle", "bundleId", "owner"];
+    fields.push("nativeMicHeld", "nativeMicHeldMs");
+    // Voice flags reported by the microphone detector itself are its own evidence.
+    if (source === "audio") {
+      fields.push("farEndSpeech", "turnTaking", "nearFieldVoice", "farFieldBabble");
+    }
+    for (const field of fields) {
+      if (data && data[field] !== undefined) identity[field] = data[field];
+    }
+    const current = scoreMeetingConfidence({
+      ...(this._liveSignals?.evidence?.() ?? {}),
+      ...identity,
+      callApp: this._callApps.size > 0 || source === "process" || source === "browser",
+      ownMicActive: this._ownMicActive(),
+    });
+    if (current.callApp) return current.passes;
+    return inPerson && source === "audio";
   }
 
   _dismiss() {
@@ -1231,6 +1264,7 @@ class MeetingDetectionEngine {
       this._postRecordingCooldown = null;
     }
     if (!active) {
+      if (!this._recordingSession) this._liveSignals?.resumeCapture?.();
       this._postRecordingCooldown = setTimeout(() => {
         this._postRecordingCooldown = null;
         this._flushNotificationQueue();
@@ -1242,6 +1276,7 @@ class MeetingDetectionEngine {
   // that machinery exists for real recordings, while a warm-hold merely means
   // our own renderer still has the device open.
   setMicWarmHold(active) {
+    this._micWarmHold = active === true;
     this.audioActivityDetector.setMicWarmHold(active);
   }
 
@@ -1312,11 +1347,22 @@ class MeetingDetectionEngine {
     this._syncCallWatch();
   }
 
+  // The mic is ours while OpenWhispr is dictating, warming it, or recording.
+  // That is not a call app using it.
+  _ownMicActive() {
+    return Boolean(this._userRecording || this._micWarmHold || this._recordingSession);
+  }
+
   _onLiveEvidence(evidence) {
     this._deviceFlags = evidence || {};
     const key = [...this._callApps][0];
     if (!key) return;
-    const scored = scoreMeetingConfidence({ ...evidence, processKey: key, callApp: true });
+    const scored = scoreMeetingConfidence({
+      ...evidence,
+      processKey: key,
+      callApp: true,
+      ownMicActive: this._ownMicActive(),
+    });
     if (!scored.passes) return;
     this._handleDetection("call", key, { ...evidence, processKey: key, callApp: true });
   }
@@ -1331,6 +1377,7 @@ class MeetingDetectionEngine {
         source === "process" ||
         source === "browser" ||
         source === "call",
+      ownMicActive: this._ownMicActive(),
     };
     const result = scoreMeetingConfidence(evidence);
     // Numbers and flags only. The log never includes audio.

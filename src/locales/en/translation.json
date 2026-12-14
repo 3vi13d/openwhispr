@@ -90,6 +90,13 @@
         "hide": "Hide for this recording",
         "screenshots": "{{count}} screenshots",
         "recording": "Recording"
+      },
+      "autoSummary": {
+        "title": "Summarise meetings automatically",
+        "description": "When a recording ends, write the AI summary with the model and template you already use for notes. Meetings with under 40 spoken words are skipped.",
+        "backfill": "Summarise recent meetings",
+        "backfillDescription": "Write summaries for your last 14 days of meetings that have none, up to 10 at once. Each one is a normal summary request.",
+        "backfillDone": "Queued {{count}} meetings"
       }
     }
   },
@@ -3919,7 +3926,9 @@
     "recent": "Recent meetings",
     "upcoming": "Upcoming",
     "emptyTitle": "No meeting notes yet",
-    "emptyDescription": "Start a recording and the note shows up here."
+    "emptyDescription": "Start a recording and the note shows up here.",
+    "summaryGenerating": "Generating summary…",
+    "summaryFailed": "Summary failed, retry"
   },
   "sidebar": {
     "home": "Home",

@@ -5,6 +5,9 @@ import { useUiLocale } from "../hooks/useUiLocale";
 import { Button } from "./ui/button";
 import { PAGE_CONTENT_WIDTH_CLASS } from "./ui/pageWidth";
 import { Loader2, MessageSquareText, Mic, Sparkles, Square } from "./icons";
+import { requestAutoSummary, useAutoSummaryStore } from "../stores/autoSummaryStore";
+import { useActionProcessingStore } from "../stores/actionProcessingStore";
+import { summaryCardState } from "../helpers/autoSummaryPolicy";
 import ThemedEmptyIllustration from "./ui/ThemedEmptyIllustration";
 import { BIDI_VALUE_TOKEN, BidiInterpolatedText } from "./ui/BidiInterpolatedText";
 import notesEmptyLight from "../assets/empty-states/notes-empty-light.svg";
@@ -67,6 +70,8 @@ function MeetingsHome({ userName, onOpenNote, onOpenIntegrations }: MeetingsHome
   const recordingAllowed = useTranscriptionContextAllowed("meeting");
   const recordingRefusal = meetingRecordingRefusal(usePolicySnapshot());
   const recordingChoiceRefusal = useTranscriptionChoiceRefusal("meeting");
+  const summaryRequests = useAutoSummaryStore((s) => s.requests);
+  const actionStates = useActionProcessingStore((s) => s.noteStates);
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [notesLoading, setNotesLoading] = useState(true);
   const [starting, setStarting] = useState(false);
@@ -328,6 +333,11 @@ function MeetingsHome({ userName, onOpenNote, onOpenIntegrations }: MeetingsHome
                     const preview = meetingNotePreview(note);
                     const live = isRecording && note.id === recordingNoteId;
                     const summary = hasMeetingSummary(note);
+                    const summaryState = summaryCardState({
+                      summary,
+                      processing: !live && actionStates[note.id]?.status === "processing",
+                      request: live ? undefined : summaryRequests[note.id],
+                    });
                     const open = (view: NoteOpenView) =>
                       onOpenNote(note.id, note.folder_id, note.space_id, view);
                     return (
@@ -377,7 +387,26 @@ function MeetingsHome({ userName, onOpenNote, onOpenIntegrations }: MeetingsHome
                             <MessageSquareText size={12} />
                             {t("notes.editor.transcript")}
                           </button>
-                          {summary && (
+                          {summaryState === "generating" && (
+                            <span
+                              role="status"
+                              className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs text-secondary"
+                            >
+                              <Loader2 size={12} className="animate-spin" />
+                              {t("homeMeetings.summaryGenerating")}
+                            </span>
+                          )}
+                          {summaryState === "failed" && (
+                            <button
+                              type="button"
+                              onClick={() => requestAutoSummary(note.id)}
+                              className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs text-secondary/70 hover:bg-text-primary/6 hover:text-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus/30"
+                            >
+                              <Sparkles size={12} />
+                              {t("homeMeetings.summaryFailed")}
+                            </button>
+                          )}
+                          {summaryState === "ready" && (
                             <button
                               type="button"
                               onClick={() => open("enhanced")}

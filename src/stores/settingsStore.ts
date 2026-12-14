@@ -616,6 +616,7 @@ const BOOLEAN_SETTINGS = new Set([
   "meetingAecEnabled",
   "meetingScreenshotsEnabled",
   "autoTitleNotes",
+  "autoSummarizeMeetings",
   "showFloatingRecordingIndicator",
   "meetingScreenshotFallbackToDisplay",
   "meetingMicChannelHintDismissed",
@@ -1276,6 +1277,7 @@ export interface SettingsState
   meetingAecEnabled: boolean;
   meetingScreenshotsEnabled: boolean;
   autoTitleNotes: boolean;
+  autoSummarizeMeetings: boolean;
   showFloatingRecordingIndicator: boolean;
   meetingScreenshotFallbackToDisplay: boolean;
   meetingScreenshotGallerySparseSec: number;
@@ -1638,6 +1640,7 @@ export interface SettingsState
   setMeetingAecEnabled: (value: boolean) => void;
   setMeetingScreenshotsEnabled: (value: boolean) => void;
   setAutoTitleNotes: (value: boolean) => void;
+  setAutoSummarizeMeetings: (value: boolean) => void;
   setShowFloatingRecordingIndicator: (value: boolean) => void;
   setMeetingScreenshotFallbackToDisplay: (value: boolean) => void;
   setMeetingScreenshotGallerySparseSec: (value: number) => void;
@@ -2164,6 +2167,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   // Meeting screenshots stay on this Mac. Off until the user opts in.
   meetingScreenshotsEnabled: readBoolean("meetingScreenshotsEnabled", false),
   autoTitleNotes: readBoolean("autoTitleNotes", true),
+  autoSummarizeMeetings: readBoolean("autoSummarizeMeetings", true),
   showFloatingRecordingIndicator: readBoolean("showFloatingRecordingIndicator", true),
   meetingScreenshotFallbackToDisplay: readBoolean("meetingScreenshotFallbackToDisplay", true),
   meetingScreenshotGallerySparseSec: clampIntervalSec(
@@ -3075,6 +3079,10 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     if (isBrowser) localStorage.setItem("autoTitleNotes", String(value));
     useSettingsStore.setState({ autoTitleNotes: value });
     if (isBrowser) void window.electronAPI?.setAutoTitleNotes?.(value);
+  },
+  setAutoSummarizeMeetings: (value: boolean) => {
+    if (isBrowser) localStorage.setItem("autoSummarizeMeetings", String(value));
+    useSettingsStore.setState({ autoSummarizeMeetings: value });
   },
   setShowFloatingRecordingIndicator: (value: boolean) => {
     if (isBrowser) localStorage.setItem("showFloatingRecordingIndicator", String(value));

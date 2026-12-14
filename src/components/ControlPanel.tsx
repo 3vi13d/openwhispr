@@ -96,6 +96,7 @@ import {
   navigateMeetingNotification,
 } from "./meetingNotificationNavigation";
 import MeetingRecordingMount from "./MeetingRecordingMount";
+import AutoMeetingSummaryMount from "./AutoMeetingSummaryMount";
 import MeetingRecordingPill from "./notes/MeetingRecordingPill";
 import NewNoteMenu from "./notes/NewNoteMenu";
 import ProfileMenu from "./ProfileMenu";
@@ -1184,6 +1185,7 @@ export default function ControlPanel({
   return (
     <div className="h-screen bg-surface-secondary flex flex-col">
       <MeetingRecordingMount />
+      <AutoMeetingSummaryMount />
       <MeetingRecordingPill
         activeView={activeView}
         activeNoteId={activeNoteId}

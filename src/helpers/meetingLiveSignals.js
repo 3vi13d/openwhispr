@@ -5,6 +5,7 @@ const { classifyCallDevices, parseCallDeviceLine } = require("./meetingDeviceSig
 
 const PROBE_MS = 2_000;
 const LEVEL_CHUNK_MS = 50;
+const STALE_LEVEL_MS = 500;
 
 // Watches system-output levels and device facts only while a call app is
 // present. Samples are reduced to RMS before anything else sees them, and the
@@ -27,9 +28,16 @@ function createMeetingLiveSignals({
   let latest = emptyEvidence();
   let micRms = 0;
   let systemRms = 0;
+  let micAt = -Infinity;
+  let systemAt = -Infinity;
+  let sampleClock = null;
 
   const publish = () => {
-    const voice = levels.snapshot();
+    // Judged at the current time on the samples' own clock, so evidence ages
+    // out instead of freezing at the last sample when output capture stops.
+    const voice = levels.snapshot(
+      sampleClock === null ? undefined : sampleClock.t + (now() - sampleClock.wall)
+    );
     latest = {
       ...voice,
       headphones: devices.headphones,
@@ -45,12 +53,21 @@ function createMeetingLiveSignals({
 
   const noteSample = (sample = {}) => {
     if (!watching) return;
-    if (Number.isFinite(sample.micRms)) micRms = sample.micRms;
-    if (Number.isFinite(sample.systemRms)) systemRms = sample.systemRms;
+    const t = Number.isFinite(sample.t) ? sample.t : now();
+    if (Number.isFinite(sample.micRms)) {
+      micRms = sample.micRms;
+      micAt = t;
+    }
+    if (Number.isFinite(sample.systemRms)) {
+      systemRms = sample.systemRms;
+      systemAt = t;
+    }
+    sampleClock = { t, wall: now() };
+    // A level that has not been refreshed is not still being heard.
     levels.push({
-      micRms,
-      systemRms,
-      t: Number.isFinite(sample.t) ? sample.t : now(),
+      micRms: t - micAt <= STALE_LEVEL_MS ? micRms : 0,
+      systemRms: t - systemAt <= STALE_LEVEL_MS ? systemRms : 0,
+      t,
     });
     publish();
   };
@@ -67,9 +84,32 @@ function createMeetingLiveSignals({
     }
   };
 
+  let capturing = false;
+  const startCapture = () => {
+    capturing = true;
+    Promise.resolve()
+      .then(() => startSystemCapture((rms) => noteSample({ systemRms: rms })))
+      .then((stop) => {
+        if (!watching || !capturing) {
+          stop?.();
+          return;
+        }
+        stopCapture = typeof stop === "function" ? stop : () => {};
+      })
+      .catch((error) => {
+        capturing = false;
+        debugLogger.debug(
+          "System level capture did not start",
+          { error: error.message },
+          "meeting"
+        );
+      });
+  };
+
   const setWatching = (next) => {
     if (Boolean(next) === watching) return;
     watching = Boolean(next);
+    capturing = false;
     stopCapture();
     stopCapture = () => {};
     if (probeTimer) clearInterval(probeTimer);
@@ -79,25 +119,13 @@ function createMeetingLiveSignals({
       devices = classifyCallDevices(null);
       micRms = 0;
       systemRms = 0;
+      micAt = -Infinity;
+      systemAt = -Infinity;
+      sampleClock = null;
       latest = emptyEvidence();
       return;
     }
-    Promise.resolve()
-      .then(() => startSystemCapture((rms) => noteSample({ systemRms: rms })))
-      .then((stop) => {
-        if (!watching) {
-          stop?.();
-          return;
-        }
-        stopCapture = typeof stop === "function" ? stop : () => {};
-      })
-      .catch((error) => {
-        debugLogger.debug(
-          "System level capture did not start",
-          { error: error.message },
-          "meeting"
-        );
-      });
+    startCapture();
     if (process.platform === "darwin" || probeDevices !== defaultProbeDevices) {
       probeTimer = setInterval(() => {
         void probe();
@@ -109,14 +137,23 @@ function createMeetingLiveSignals({
 
   // The meeting's own tap takes the output. Drop ours and keep the window.
   const handoffToRecording = () => {
+    capturing = false;
     stopCapture();
     stopCapture = () => {};
+  };
+
+  // After a dictation ends the output tap is ours to take back. Without this the
+  // levels stay frozen at whatever the last sample said.
+  const resumeCapture = () => {
+    if (!watching || capturing) return;
+    startCapture();
   };
 
   return {
     setWatching,
     noteSample,
     handoffToRecording,
+    resumeCapture,
     isWatching: () => watching,
     evidence: () => latest,
   };

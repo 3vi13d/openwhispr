@@ -38,9 +38,12 @@ test("Meet, Teams, Zoom, and a Slack huddle in a browser title are prompts", () 
     app: "meet",
     key: "meet",
   });
-  assert.equal(meetingFromWindowTitle("Microsoft Teams | Chat - Microsoft Edge")?.app, "teams");
+  assert.equal(
+    meetingFromWindowTitle("Weekly sync | Microsoft Teams meeting - Microsoft Edge")?.app,
+    "teams"
+  );
   assert.equal(meetingFromWindowTitle("Zoom Meeting - Safari")?.app, "zoom");
-  assert.equal(meetingFromWindowTitle("Design huddle - Slack - Firefox")?.app, "slack");
+  assert.equal(meetingFromWindowTitle("Huddle with Sam - Slack - Firefox")?.app, "slack");
   assert.equal(meetingFromWindowTitle("Inbox - Gmail - Google Chrome"), null);
 });
 
@@ -79,6 +82,7 @@ test("cafe babble on the mic does not clear the threshold, and an idle call app 
 test("far-end speech plus turn-taking on a call app clears the threshold", () => {
   const result = scoreMeetingConfidence({
     processKey: "teams",
+    deviceRunning: true,
     farEndSpeech: true,
     turnTaking: true,
   });
@@ -123,4 +127,57 @@ test("Slack counts only while it holds the mic or shows a huddle window", () => 
 test("in-person detection is what lets microphone audio prompt with no call app", () => {
   assert.equal(audioMayPrompt({ durationMs: 2000 }, true), true);
   assert.equal(audioMayPrompt({ durationMs: 2000 }, false), false);
+});
+
+test("camera, headset, voice-processing mic and calendar never carry a call without voices", () => {
+  const facts = {
+    cameraInUse: true,
+    headphones: true,
+    voiceProcessingMic: true,
+    calendarTitleMatch: true,
+    deviceRunning: true,
+  };
+  const teamsOpen = scoreMeetingConfidence({ processKey: "teams", ...facts });
+  assert.equal(teamsOpen.callApp, true);
+  assert.ok(teamsOpen.score >= MEETING_SCORE.threshold, "the old rule passed on this score");
+  assert.equal(teamsOpen.passes, false);
+
+  const calendarOnly = scoreMeetingConfidence({ processKey: "teams", calendarTitleMatch: true });
+  assert.equal(calendarOnly.passes, false);
+});
+
+test("an open call app is not a live call until the input device is running for someone else", () => {
+  const voices = { processKey: "teams", farEndSpeech: true, turnTaking: true };
+  assert.equal(scoreMeetingConfidence(voices).passes, false);
+  assert.equal(scoreMeetingConfidence({ ...voices, deviceRunning: true }).passes, true);
+  assert.equal(
+    scoreMeetingConfidence({ ...voices, deviceRunning: true, ownMicActive: true }).passes,
+    false
+  );
+});
+
+test("a Chrome window with no call in it is not a call app", () => {
+  const chrome = scoreMeetingConfidence({
+    windowTitle: "Inbox - Gmail - Google Chrome",
+    cameraInUse: true,
+    headphones: true,
+    voiceProcessingMic: true,
+    farEndSpeech: true,
+    deviceRunning: true,
+  });
+  assert.equal(chrome.callApp, false);
+  assert.equal(chrome.passes, false);
+  assert.equal(meetingFromWindowTitle("Microsoft Teams | Chat - Microsoft Edge"), null);
+  assert.equal(meetingFromWindowTitle("#huddle-notes - Acme - Slack"), null);
+  assert.equal(meetingFromWindowTitle("Huddle with Sam - Slack - Firefox")?.app, "slack");
+});
+
+test("a Meet tab in a call still prompts once voices are heard", () => {
+  const result = scoreMeetingConfidence({
+    windowTitle: "Standup - Google Meet - Google Chrome",
+    farEndSpeech: true,
+    cameraInUse: true,
+  });
+  assert.equal(result.callApp, true);
+  assert.equal(result.passes, true);
 });

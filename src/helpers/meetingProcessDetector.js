@@ -21,6 +21,14 @@ const BUNDLE_APP_NAMES = {
   slack: "Slack",
 };
 
+const DARWIN_PROCESS_NAMES = {
+  zoom: ["zoom.us"],
+  teams: ["msteams", "microsoft teams", "microsoft teams (work or school)"],
+  webex: ["webex", "cisco webex meetings"],
+  facetime: ["facetime"],
+  slack: ["slack"],
+};
+
 const MEETING_APPS = {
   win32: [
     { processKey: "zoom", appName: "Zoom", imageName: "cpthost.exe" },
@@ -139,15 +147,12 @@ class MeetingProcessDetector extends EventEmitter {
     try {
       const processList = await processListCache.getProcessList();
       if (this._isStale(generation)) return;
-      const darwinProcessNames = [
-        { match: "zoom.us", processKey: "zoom" },
-        { match: "microsoft teams", processKey: "teams" },
-        { match: "webex", processKey: "webex" },
-        { match: "facetime", processKey: "facetime" },
-        { match: "slack", processKey: "slack" },
-      ];
-      for (const { match, processKey } of darwinProcessNames) {
-        if (processList.some((p) => String(p).toLowerCase().includes(match))) {
+      // Exact executable names only. A substring match counted Teams widgets
+      // and background agents, and Apple's FaceTime daemons (always running),
+      // as the apps being open.
+      const running = new Set(processList.map((p) => String(p).toLowerCase()));
+      for (const [processKey, names] of Object.entries(DARWIN_PROCESS_NAMES)) {
+        if (names.some((name) => running.has(name))) {
           const appName = BUNDLE_APP_NAMES[processKey] || processKey;
           debugLogger.info("Initial scan: already running", { processKey, appName }, "meeting");
           this._updateDetection(processKey, appName, true);

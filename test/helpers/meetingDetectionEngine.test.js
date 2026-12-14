@@ -1949,9 +1949,42 @@ test("a call app with far-end speech and turn-taking prompts", () => {
   assert.equal(shown[0].source, "audio");
 });
 
-test("live far-end speech and turn-taking prompt once a call app is open", () => {
-  const { engine, processDetector, shown } = createEngine();
+// A call app is open and the device probe reports the facts a real call has: the
+// camera on, a Bluetooth headset, and the input device running.
+function createCallEngine(probe = {}) {
+  const facts = {
+    inputRunning: true,
+    cameraRunning: true,
+    outputTransport: "blue",
+    outputName: "AirPods Pro",
+    inputTransport: "blue",
+    inputName: "AirPods Pro",
+    ...probe,
+  };
+  const created = createEngine({
+    liveSignalOptions: {
+      probeDevices: async () => facts,
+      startSystemCapture: async () => () => {},
+    },
+  });
+  created.processDetector.emit("meeting-process-detected", {
+    processKey: "teams",
+    appName: "Teams",
+  });
+  return created;
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test("live far-end speech and turn-taking prompt once a call app is open", async () => {
+  const { engine, processDetector, shown } = createEngine({
+    liveSignalOptions: {
+      probeDevices: async () => ({ inputRunning: true }),
+      startSystemCapture: async () => () => {},
+    },
+  });
   processDetector.emit("meeting-process-detected", { processKey: "zoom", appName: "Zoom" });
+  await settle();
   assert.equal(shown.length, 0);
   let t = 0;
   for (let i = 0; i < 20; i++) {
@@ -1966,6 +1999,122 @@ test("live far-end speech and turn-taking prompt once a call app is open", () =>
   }
   assert.equal(shown.length, 1);
   assert.equal(shown[0].source, "call");
+});
+
+test("keystrokes never count as speech, even with Teams open, the camera on, and a headset", async () => {
+  const { engine, shown } = createCallEngine();
+  await settle();
+  // Two minutes of fast typing: a 50 ms click every 125 ms, loud on the mic.
+  let t = 0;
+  for (let i = 0; i < 960; i++) {
+    engine.noteCallLevels({ t, micRms: 0.3, systemRms: 0 });
+    engine.noteCallLevels({ t: t + 50, micRms: 0, systemRms: 0 });
+    t += 125;
+  }
+  const evidence = engine._liveSignals.evidence();
+  assert.equal(evidence.cameraInUse, true, "the device facts are present");
+  assert.equal(evidence.voiceProcessingMic, true);
+  assert.equal(evidence.nearFieldVoice, false);
+  assert.equal(evidence.farEndSpeech, false);
+  assert.equal(evidence.turnTaking, false);
+  assert.equal(shown.length, 0);
+});
+
+test("the same setup prompts once the far end actually speaks", async () => {
+  const { engine, shown } = createCallEngine();
+  await settle();
+  let t = 0;
+  for (let i = 0; i < 100; i++) {
+    engine.noteCallLevels({ t, systemRms: 0.02 });
+    t += 50;
+  }
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].source, "call");
+});
+
+test("Teams open with the camera and a headset on, and no voices, never prompts", async () => {
+  const { engine, shown } = createCallEngine();
+  await settle();
+  let t = 0;
+  for (let i = 0; i < 400; i++) {
+    engine.noteCallLevels({ t, micRms: 0, systemRms: 0 });
+    t += 50;
+  }
+  assert.equal(shown.length, 0);
+});
+
+test("Chrome open with no call, even with the camera and a headset on, never prompts", async () => {
+  const { engine, shown } = createEngine({
+    liveSignalOptions: {
+      probeDevices: async () => ({
+        inputRunning: true,
+        cameraRunning: true,
+        outputTransport: "blue",
+        inputTransport: "blue",
+        outputName: "AirPods Pro",
+      }),
+      startSystemCapture: async () => () => {},
+    },
+  });
+  engine.setPreferences({ processDetection: true });
+  engine.noteObservedWindows([
+    { title: "Inbox - Gmail - Google Chrome" },
+    { title: "Microsoft Teams | Chat - Microsoft Edge" },
+    { title: "#huddle-notes - Acme - Slack" },
+    { title: "Calendar - Google Chrome" },
+  ]);
+  await settle();
+  let t = 0;
+  for (let i = 0; i < 200; i++) {
+    engine.noteCallLevels({ t, systemRms: 0.02, micRms: 0.02 });
+    t += 50;
+  }
+  assert.equal(engine._callApps.size, 0);
+  assert.equal(shown.length, 0);
+});
+
+test("OpenWhispr's own dictation holding the mic is not a call app holding it", async () => {
+  const { engine, shown } = createCallEngine();
+  await settle();
+  engine.setUserRecording(true);
+  let t = 0;
+  for (let i = 0; i < 100; i++) {
+    engine.noteCallLevels({ t, systemRms: 0.02 });
+    t += 50;
+  }
+  assert.equal(shown.length, 0, "nothing shows while dictating");
+  engine.setMicWarmHold(true);
+  engine.setUserRecording(false);
+  assert.equal(engine._ownMicActive(), true);
+});
+
+test("a prompt queued during a dictation is dropped when its evidence is gone", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { engine, shown } = createCallEngine();
+  await settle();
+  let at = 0;
+  engine._userRecording = false;
+  for (let i = 0; i < 100; i++) {
+    engine.noteCallLevels({ t: at, systemRms: 0.02 });
+    at += 50;
+  }
+  assert.equal(shown.length, 1, "control: it would have shown");
+  engine.handleDetectionNotificationClosed(shown[0].detectionId);
+
+  engine.setUserRecording(true);
+  engine._dismissedSignals.clear();
+  engine._handleDetection("browser", "meet", {
+    windowTitle: "Standup - Google Meet - Google Chrome",
+    farEndSpeech: true,
+    cameraInUse: true,
+  });
+  assert.equal(engine._notificationQueue.length, 1);
+  // The far end has gone quiet by the time the dictation ends.
+  engine._liveSignals.setWatching(false);
+  engine.setUserRecording(false);
+  t.mock.timers.tick(2500);
+  assert.equal(shown.length, 1, "the stale queued prompt is not shown");
+  assert.equal(engine.activeDetections.has("browser:meet"), false);
 });
 
 test("Slack open with no mic does not prompt, and holding the mic for 20 seconds does", () => {

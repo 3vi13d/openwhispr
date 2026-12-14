@@ -27,10 +27,17 @@
 // off the ambient detector is not started, and an audio event with no call
 // signal is dropped.
 //
-// A call app is necessary and not sufficient. The confidence score below has to
-// clear MEETING_SCORE.threshold. Far-end speech on the system output is the
-// strongest term, because cafe noise never produces it. An idle call app, or
-// babble only on the microphone, stays under the threshold.
+// A call app is necessary and not sufficient. A prompt needs all three:
+// 1. a call app (Teams, Zoom, Webex, FaceTime) that is open, or a call window or
+//    tab title. An app being open is context, never a call.
+// 2. a live call: a call window title, a call app holding the mic, or the input
+//    device running for someone other than OpenWhispr itself.
+// 3. sustained voices: several seconds of far-end speech on the output, or
+//    turn-taking, and the confidence score at or above MEETING_SCORE.threshold.
+// Camera, headset, voice-processing mic and calendar only add to the score. They
+// cannot pass it alone. Keystrokes and clicks are impulses and never count as
+// voice (see meetingCallLevels.js). An idle call app, or babble only on the
+// microphone, stays under the threshold.
 //
 // A known native call app that holds the microphone for this long prompts even
 // when the output and mic level streams are unavailable. Babble with no call
@@ -68,6 +75,8 @@ const CALL_APP_ID =
 const BROWSER_TITLE =
   /\b(google chrome|chromium|safari|arc|microsoft edge|\bedge\b|firefox|brave)\b/i;
 
+const SLACK_HUDDLE_TITLE = /(?:^|[\s|-])huddle\s+(?:with|in)\b|^huddle\b|\bhuddle\s*:/i;
+
 const MEETING_LINK =
   /(?:teams\.microsoft\.com|teams\.live\.com|zoom\.us|meet\.google\.com|webex\.com|webex\.gov)/i;
 
@@ -76,14 +85,20 @@ function meetingFromWindowTitle(title) {
   if (!text) return null;
   if (/google meet|meet\.google\.com/i.test(text)) return { app: "meet", key: "meet" };
   const browser = BROWSER_TITLE.test(text);
-  if (browser && /microsoft teams/i.test(text)) return { app: "teams", key: "teams-web" };
+  // A Teams tab on Chat or Calendar is not a call. The title has to say so.
+  if (browser && /microsoft teams/i.test(text) && /\b(meeting|call|meet now)\b/i.test(text)) {
+    return { app: "teams", key: "teams-web" };
+  }
   if (
     /zoom meeting|zoom\.us\/j\/|join\.zoom\.us/i.test(text) ||
     (browser && /\bzoom\b/i.test(text) && /meeting|webinar/i.test(text))
   ) {
     return { app: "zoom", key: "zoom-web" };
   }
-  if (/slack/i.test(text) && /huddle/i.test(text)) return { app: "slack", key: "slack-huddle" };
+  // A channel or DM that merely has "huddle" in its name is not a huddle.
+  if (/slack/i.test(text) && SLACK_HUDDLE_TITLE.test(text)) {
+    return { app: "slack", key: "slack-huddle" };
+  }
   return null;
 }
 
@@ -105,7 +120,7 @@ function meetingFromWindow(window) {
   if (huddleTitle && (isSlackOwner(owner) || window.slackRunning === true)) {
     return { app: "slack", key: "slack-huddle" };
   }
-  if (isSlackOwner(owner) && /huddle/i.test(String(title))) {
+  if (isSlackOwner(owner) && SLACK_HUDDLE_TITLE.test(String(title))) {
     return { app: "slack", key: "slack-huddle" };
   }
   return null;
@@ -219,6 +234,21 @@ function callAppPresent(input) {
   return false;
 }
 
+// A call app that is merely open is context. It counts as a live call only on
+// one of: a call window or tab title (Meet, Teams, Zoom, a Slack huddle), a call
+// app attributed to the microphone, a native call app holding the mic for 20
+// seconds, or the input device running for someone other than OpenWhispr
+// itself. Camera, headset, and calendar facts never make a call by themselves.
+function callActive(input) {
+  if (!input || typeof input !== "object") return false;
+  if (nativeMicHeldLongEnough(input) && isNativeCallProcess(input.processKey)) return true;
+  if (meetingFromWindow(input) || meetingFromWindowTitle(input.windowTitle || input.title)) {
+    return true;
+  }
+  if ((input.apps || []).some(appIsCall)) return true;
+  return Boolean(input.deviceRunning) && !input.ownMicActive && callAppPresent(input);
+}
+
 // Local, on-device only. `breakdown` is weights that applied, never audio.
 function scoreMeetingConfidence(input = {}) {
   const weights = MEETING_SCORE.weights;
@@ -244,9 +274,15 @@ function scoreMeetingConfidence(input = {}) {
   }
   const callApp = callAppPresent(input);
   const nativeMicHeld = callApp && nativeMicHeldLongEnough(input);
-  const passes = callApp && (score >= MEETING_SCORE.threshold || nativeMicHeld);
+  const active = callApp && callActive(input);
+  // Sustained far-end speech or turn-taking is required. Camera, headset,
+  // voice-processing mic and calendar corroborate it; they cannot replace it.
+  const voice = flags.farEndSpeech || flags.turnTaking;
+  const passes =
+    callApp && (nativeMicHeld || (active && voice && score >= MEETING_SCORE.threshold));
   return {
     callApp,
+    callActive: active,
     score,
     threshold: MEETING_SCORE.threshold,
     passes,
@@ -275,5 +311,6 @@ module.exports = {
   audioMayPrompt,
   MEETING_SCORE,
   callAppPresent,
+  callActive,
   scoreMeetingConfidence,
 };

@@ -107,6 +107,7 @@ import {
 import { compileChatActionPrompt } from "../../helpers/templatePrompts";
 import type { SlashCommand } from "../chat/slashCommands";
 import { formatNoteDate, formatRelativeTime, formatShortDate } from "../../utils/dateFormatting";
+import { formatMeetingSummaryMeta } from "../../utils/meetingTiming";
 import { collectKnownPeople, type MeetingIdentity } from "../../utils/llmTranscript";
 import {
   isNoteRecorder,
@@ -2510,13 +2511,23 @@ export default function NoteEditor({
                 )}
               </div>
             ) : viewMode === "enhanced" && enhancement ? (
-              <RichTextEditor
-                key="enhanced"
-                value={enhancement.content}
-                onChange={handleEnhancedChange}
-                disabled={!canEditNote}
-                mentionPeople={mentionPeople}
-              />
+              <>
+                {note.note_type === "meeting" && formatMeetingSummaryMeta(note, locale) && (
+                  <p
+                    dir="ltr"
+                    className="rich-text-editor-content !pb-0 text-xs tabular-nums text-secondary"
+                  >
+                    {formatMeetingSummaryMeta(note, locale)}
+                  </p>
+                )}
+                <RichTextEditor
+                  key="enhanced"
+                  value={enhancement.content}
+                  onChange={handleEnhancedChange}
+                  disabled={!canEditNote}
+                  mentionPeople={mentionPeople}
+                />
+              </>
             ) : (
               <RichTextEditor
                 key="raw"

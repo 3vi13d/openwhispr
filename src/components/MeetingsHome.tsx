@@ -15,6 +15,7 @@ import notesEmptyDark from "../assets/empty-states/notes-empty-dark.svg";
 import type { NoteItem } from "../types/electron";
 import { formatDateGroup, normalizeDbDate } from "../utils/dateFormatting";
 import { formatMmSs } from "../utils/formatDuration";
+import { formatMeetingListMeta } from "../utils/meetingTiming";
 import { useUpcomingEvents } from "../hooks/useUpcomingEvents";
 import UpcomingMeetings from "./UpcomingMeetings";
 import { stopRecording, useMeetingRecordingStore } from "../stores/meetingRecordingStore";
@@ -331,6 +332,7 @@ function MeetingsHome({ userName, onOpenNote, onOpenIntegrations }: MeetingsHome
                 <div className="relative z-0 overflow-clip rounded-2xl border border-default/70 bg-surface-primary/50 divide-y divide-default/60 dark:bg-surface-primary/60">
                   {group.items.map((note) => {
                     const preview = meetingNotePreview(note);
+                    const meetingMeta = formatMeetingListMeta(note, locale);
                     const live = isRecording && note.id === recordingNoteId;
                     const summary = hasMeetingSummary(note);
                     const summaryState = summaryCardState({
@@ -350,8 +352,13 @@ function MeetingsHome({ userName, onOpenNote, onOpenIntegrations }: MeetingsHome
                           onClick={() => open(openView(note))}
                           className="flex min-w-0 flex-1 items-start gap-3 text-start focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus/30"
                         >
-                          <span className="w-16 shrink-0 pt-0.5 text-xs tabular-nums text-secondary">
-                            {noteTime(note.updated_at, locale)}
+                          <span className="w-24 shrink-0 pt-0.5 text-xs tabular-nums text-secondary">
+                            <span className="block">{noteTime(note.updated_at, locale)}</span>
+                            {meetingMeta && (
+                              <span className="mt-0.5 block text-[11px] leading-snug text-secondary/80">
+                                {meetingMeta}
+                              </span>
+                            )}
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center gap-2">

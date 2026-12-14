@@ -8,10 +8,14 @@ export const INDICATOR_COLLAPSED = { width: 56, height: 56 };
 export const INDICATOR_EXPANDED = { width: 300, height: 56 };
 export const INDICATOR_MARGIN = 12;
 
-// RMS of speech in the meeting buffers sits near 0.05-0.1. The off threshold
-// is lower so a dip inside a word does not flip the pill back to the still dot.
-export const SPEECH_ON = 0.045;
-export const SPEECH_OFF = 0.028;
+// Ordinary call speech in the meeting buffers sits around 0.01-0.05 RMS, and the
+// rest of the app already treats 0.004-0.006 as activity, so the pill turns on
+// just above that. The off threshold is lower so a dip inside a word does not
+// flip the pill back to the still mark.
+export const SPEECH_ON = 0.01;
+export const SPEECH_OFF = 0.006;
+// The level at which the bars reach full height. Quieter speech scales up to it.
+export const BAR_FULL_LEVEL = 0.05;
 export const ATTACK_MS = 90;
 export const RELEASE_MS = 320;
 export const LEVEL_INTERVAL_MS = 50;
@@ -62,6 +66,12 @@ export function shouldForwardLevel(lastAt, now, intervalMs = LEVEL_INTERVAL_MS) 
   if (!Number.isFinite(now)) return false;
   if (!Number.isFinite(lastAt) || lastAt <= 0) return true;
   return now - lastAt >= intervalMs;
+}
+
+// Bar height for the speaking pill, from 0 to 1 of the bar's full height. The
+// square root lifts ordinary speech so it moves the bars visibly.
+export function barLevelFraction(level) {
+  return Math.min(1, Math.sqrt(clamp01(level) / BAR_FULL_LEVEL));
 }
 
 // Silence is a steady dot. Speech is level bars. Reduce Motion keeps the dot

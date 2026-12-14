@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Square } from "../icons";
 import { cn } from "../lib/utils";
 import {
+  barLevelFraction,
   indicatorVisual,
   initialSpeechActivity,
   stepSpeechActivity,
@@ -67,7 +68,7 @@ function WaveformMark({
       <circle cx="12" cy="12" r="8.15" fill="none" stroke="currentColor" strokeWidth="1.6" />
       {MARK_BARS.map((bar, index) => {
         const phase = 0.65 + 0.35 * Math.sin(index * 1.7 + level * 8);
-        const scaled = Math.sqrt(Math.max(0, level)) * 3 * phase * MARK_MAX_HEIGHT;
+        const scaled = barLevelFraction(level) * phase * MARK_MAX_HEIGHT;
         const height = active ? Math.max(3, Math.min(MARK_MAX_HEIGHT, scaled)) : bar.rest;
         return (
           <rect
@@ -97,7 +98,7 @@ function formatElapsed(ms: number) {
 
 function barHeight(level: number, index: number) {
   const phase = 0.65 + 0.35 * Math.sin(index * 1.7 + level * 8);
-  const scaled = Math.sqrt(Math.max(0, level)) * 100 * phase;
+  const scaled = barLevelFraction(level) * 100 * phase;
   return `${Math.max(18, Math.min(100, scaled))}%`;
 }
 

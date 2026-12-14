@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   SPEECH_ON,
+  barLevelFraction,
   indicatorShouldShow,
   indicatorVisual,
   initialSpeechActivity,
@@ -39,7 +40,7 @@ test("the indicator shows only for an enabled recording that was not hidden", ()
 
 test("silence under the threshold stays still, including a flicker around it", () => {
   const bouncing = [];
-  for (let i = 0; i < 40; i++) bouncing.push(i % 2 === 0 ? 0.03 : 0.04);
+  for (let i = 0; i < 40; i++) bouncing.push(i % 2 === 0 ? 0.003 : 0.008);
   const state = run(bouncing);
   assert.equal(state.speaking, false);
   assert.ok(state.smoothed < SPEECH_ON);
@@ -52,7 +53,7 @@ test("speech turns the indicator on, and one quiet sample does not turn it off",
   const dipped = stepSpeechActivity(speaking, { mic: 0, system: 0, dtMs: STEP_MS });
   assert.equal(dipped.speaking, true);
 
-  const released = run(Array(12).fill(0), speaking);
+  const released = run(Array(30).fill(0), speaking);
   assert.equal(released.speaking, false);
 });
 
@@ -106,4 +107,30 @@ test("the pill snaps to the nearest work-area edge and stays inside it", () => {
   assert.equal(left.edge, "left");
   const onLeft = placeOnEdge(left, { width: 56, height: 56 }, area, 12);
   assert.equal(onLeft.x, 12);
+});
+
+test("ordinary call speech, well under a loud mic, turns the pill on", () => {
+  for (const level of [0.015, 0.02, 0.03]) {
+    assert.equal(run([level, level, level, level]).speaking, true, "mic " + level);
+    assert.equal(
+      run([
+        { mic: 0, system: level, dtMs: STEP_MS },
+        { mic: 0, system: level, dtMs: STEP_MS },
+        { mic: 0, system: level, dtMs: STEP_MS },
+      ]).speaking,
+      true,
+      "system " + level
+    );
+  }
+  // Room tone and the mic noise floor stay still.
+  assert.equal(run(Array(20).fill(0.003)).speaking, false);
+});
+
+test("bar height grows with level and ordinary speech is clearly visible", () => {
+  assert.equal(barLevelFraction(0), 0);
+  assert.ok(barLevelFraction(0.02) > 0.55);
+  assert.ok(barLevelFraction(0.01) > 0.4);
+  assert.ok(barLevelFraction(0.02) > barLevelFraction(0.01));
+  assert.equal(barLevelFraction(0.5), 1);
+  assert.equal(barLevelFraction(Number.NaN), 0);
 });

@@ -107,7 +107,12 @@ import {
   teardownFailedMeetingRecordingSetup,
   type MeetingRecordingStartOperation,
 } from "../helpers/meetingRecordingSession";
-import { getMeetingNoteRecordingArgs } from "../helpers/meetingRecordingNote";
+import {
+  getMeetingNoteRecordingArgs,
+  hasRecordedTranscript,
+  newSessionNoteFields,
+  noteForNewRecordingSession,
+} from "../helpers/meetingRecordingNote";
 import { persistFinalTranscriptAroundStop } from "../helpers/meetingTranscriptPersistence";
 
 export interface TranscriptSegment {
@@ -1518,6 +1523,99 @@ function acceptExistingRecording(noteId: number | null): true | "busy" {
   return "busy";
 }
 
+// True while a note belongs to the recording that is live or still finishing
+// (diarization pending): stopping and resuming then continues the same session.
+function isNoteInLiveSession(noteId: number): boolean {
+  return (
+    useMeetingRecordingStore.getState().recordingNoteId === noteId ||
+    Array.from(seedByDiarizationSession.values()).some((pending) => pending.noteId === noteId)
+  );
+}
+
+// Every new recording session gets its own note. A request for a note that already
+// holds an earlier call is moved to a fresh note (same folder, meeting link and
+// speaker setup, no transcript). Repeat requests for the same old note while that
+// start or recording is going answer for the one new note.
+const freshNoteInFlight = new Map<number, Promise<NoteItem | null>>();
+let freshNoteForSession: { fromNoteId: number; note: NoteItem } | null = null;
+
+async function createNoteForNewSession(source: NoteItem): Promise<NoteItem | null> {
+  const api = window.electronAPI;
+  const saved = await api?.saveNote?.(
+    source.title || "",
+    "",
+    "meeting",
+    null,
+    null,
+    source.folder_id ?? null,
+    source.space_id ?? null
+  );
+  if (!saved?.success || !saved.note) return null;
+  const fields = newSessionNoteFields(source);
+  if (Object.keys(fields).length === 0) return saved.note;
+  const updated = await api?.updateNote?.(saved.note.id, fields);
+  return updated?.success && updated.note ? updated.note : saved.note;
+}
+
+function freshNoteStillLive(sourceId: number): NoteItem | null {
+  const reused = freshNoteForSession;
+  return reused?.fromNoteId === sourceId && isNoteInLiveSession(reused.note.id)
+    ? reused.note
+    : null;
+}
+
+// Decided without waiting, so every other start goes straight to the usual path.
+function startNeedsNewSessionNote(args: StartRecordingArgs): boolean {
+  const sourceId = args.noteId;
+  if (sourceId == null || isNoteInLiveSession(sourceId)) return false;
+  if (freshNoteStillLive(sourceId)) return true;
+  if (isRecordingFlag || isStartingFlag) return false;
+  return hasRecordedTranscript(args.noteTranscript) || (args.seedSegments?.length ?? 0) > 0;
+}
+
+async function argsForNewSession(args: StartRecordingArgs): Promise<StartRecordingArgs> {
+  const api = window.electronAPI;
+  const sourceId = args.noteId;
+  if (sourceId == null || !api?.getNote) return args;
+  const asFresh = (note: NoteItem): StartRecordingArgs => ({
+    ...args,
+    noteId: note.id,
+    noteTitle: note.title,
+    folderId: note.folder_id ?? null,
+    seedSegments: undefined,
+    noteTranscript: null,
+  });
+  const live = freshNoteStillLive(sourceId);
+  if (live) return asFresh(live);
+  let pending = freshNoteInFlight.get(sourceId);
+  if (!pending) {
+    pending = (async () => {
+      const source = await api.getNote(sourceId);
+      if (!source || source.deleted_at) return null;
+      const fresh = await noteForNewRecordingSession({
+        note: source,
+        inLiveSession: isNoteInLiveSession,
+        createNote: createNoteForNewSession,
+      });
+      return fresh && fresh.id !== sourceId ? fresh : null;
+    })()
+      .catch(() => null)
+      .finally(() => freshNoteInFlight.delete(sourceId));
+    freshNoteInFlight.set(sourceId, pending);
+  }
+  const fresh = await pending;
+  if (!fresh) return args;
+  freshNoteForSession = { fromNoteId: sourceId, note: fresh };
+  return asFresh(fresh);
+}
+
+// The note on screen was the earlier call's; the recording is in the new note.
+async function showNewSessionNote(fromNoteId: number | null, toNoteId: number | null) {
+  if (fromNoteId == null || toNoteId == null || fromNoteId === toNoteId) return;
+  const { getActiveNoteIdValue, setActiveNoteId } = await import("./noteStore");
+  if (getActiveNoteIdValue() === fromNoteId) setActiveNoteId(toNoteId);
+}
+
 // Resolves false only when workspace policy refuses the recording, the note to
 // resume is gone, or an automatic start loses its consent. Once a start has
 // passed meeting admission, and while its recording is live, a request from its
@@ -1529,7 +1627,13 @@ function acceptExistingRecording(noteId: number | null): true | "busy" {
 // can be released without restoring the layout. Setup failures remain accepted
 // and are reported through the store.
 export function startRecording(args: StartRecordingArgs): Promise<StartRecordingResult> {
-  return startRecordingAttempt(args);
+  if (!startNeedsNewSessionNote(args)) return startRecordingAttempt(args);
+  return (async () => {
+    const resolved = await argsForNewSession(args);
+    const result = await startRecordingAttempt(resolved);
+    if (result === true) void showNewSessionNote(args.noteId, resolved.noteId);
+    return result;
+  })();
 }
 
 async function startRecordingAttempt(

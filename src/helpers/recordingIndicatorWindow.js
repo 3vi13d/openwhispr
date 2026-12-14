@@ -100,7 +100,8 @@ class RecordingIndicatorWindow {
   }
 
   // Mic and system chunks already in the recording pipeline. Nothing is
-  // measured, and nothing is sent, unless the pill is expanded and on screen.
+  // measured, and nothing is sent, unless the pill is on screen. The collapsed
+  // pill animates on speech too, so levels flow whether or not it is hovered.
   noteLevel(source, rms) {
     if (!this.wantsLevels) return;
     const level = clamp01(rms);
@@ -147,14 +148,14 @@ class RecordingIndicatorWindow {
     const next = expanded === true;
     if (!next && this.dragging) return;
     if (next === this.expanded) {
-      this._setWantsLevels(next && this._shouldShow());
+      this._setWantsLevels(this._shouldShow());
       return;
     }
     this.expanded = next;
     if (this.window && !this.window.isDestroyed() && this.window.isVisible()) {
       this._place(screen.getDisplayMatching(this.window.getBounds()));
     }
-    this._setWantsLevels(next && this._shouldShow());
+    this._setWantsLevels(this._shouldShow());
     this._pushState();
   }
 
@@ -203,6 +204,7 @@ class RecordingIndicatorWindow {
     }
     this._ensure();
     this._show();
+    this._setWantsLevels(true);
   }
 
   _setWantsLevels(wanted) {

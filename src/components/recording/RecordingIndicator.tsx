@@ -44,13 +44,43 @@ const DRAG_SLOP_PX = 4;
 // blue is #1647C3. White on both clears WCAG AA.
 const INDICATOR_FILL = "linear-gradient(165deg, #2A5DD7 0%, #1647C3 100%)";
 
-function WaveformMark({ className }: { className?: string }) {
+// Resting bar heights (the still mark). While speech is detected the bars
+// follow the level, so the collapsed pill moves without being hovered.
+const MARK_BARS = [
+  { x: 8.15, rest: 5.8 },
+  { x: 11.22, rest: 9.7 },
+  { x: 14.3, rest: 5.8 },
+];
+const MARK_MAX_HEIGHT = 11.5;
+
+function WaveformMark({
+  className,
+  level = 0,
+  active = false,
+}: {
+  className?: string;
+  level?: number;
+  active?: boolean;
+}) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
       <circle cx="12" cy="12" r="8.15" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      <rect x="8.15" y="9.1" width="1.55" height="5.8" rx="0.75" fill="currentColor" />
-      <rect x="11.22" y="7.15" width="1.55" height="9.7" rx="0.75" fill="currentColor" />
-      <rect x="14.3" y="9.1" width="1.55" height="5.8" rx="0.75" fill="currentColor" />
+      {MARK_BARS.map((bar, index) => {
+        const phase = 0.65 + 0.35 * Math.sin(index * 1.7 + level * 8);
+        const scaled = Math.sqrt(Math.max(0, level)) * 3 * phase * MARK_MAX_HEIGHT;
+        const height = active ? Math.max(3, Math.min(MARK_MAX_HEIGHT, scaled)) : bar.rest;
+        return (
+          <rect
+            key={bar.x}
+            x={bar.x}
+            y={12 - height / 2}
+            width="1.55"
+            height={height}
+            rx="0.75"
+            fill="currentColor"
+          />
+        );
+      })}
     </svg>
   );
 }
@@ -107,7 +137,6 @@ export default function RecordingIndicator() {
     };
     const unsubscribeState = api?.onRecordingIndicatorState?.(apply);
     const unsubscribeLevel = api?.onRecordingIndicatorLevel?.((sample: LevelSample) => {
-      if (!hover.current) return;
       const at = Number(sample?.at) || Date.now();
       const dtMs = lastAt.current > 0 ? at - lastAt.current : 50;
       lastAt.current = at;
@@ -131,26 +160,28 @@ export default function RecordingIndicator() {
   }, []);
 
   useEffect(() => {
-    if (!expanded) {
-      const reset = initialSpeechActivity();
-      speechRef.current = reset;
-      lastAt.current = 0;
-      setSpeech(reset);
-      return;
-    }
+    if (!expanded) return;
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [expanded]);
 
   useEffect(() => {
-    if (!expanded || !state.recording) return;
+    if (state.recording) return;
+    const reset = initialSpeechActivity();
+    speechRef.current = reset;
+    lastAt.current = 0;
+    setSpeech(reset);
+  }, [state.recording]);
+
+  useEffect(() => {
+    if (!state.recording) return;
     const id = window.setTimeout(() => {
       const next = stepSpeechActivity(speechRef.current, { mic: 0, system: 0, dtMs: 401 });
       speechRef.current = next;
       setSpeech(next);
     }, 400);
     return () => window.clearTimeout(id);
-  }, [expanded, state.recording, levelTick]);
+  }, [state.recording, levelTick]);
 
   const tellExpanded = (next: boolean) => {
     setExpanded(next);
@@ -238,7 +269,11 @@ export default function RecordingIndicator() {
             )}
           </span>
         ) : (
-          <WaveformMark className="h-8 w-8 text-white" />
+          <WaveformMark
+            className="h-8 w-8 text-white"
+            active={visual.bars}
+            level={speech.smoothed}
+          />
         )}
         {expanded && (
           <>

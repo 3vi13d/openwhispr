@@ -6,6 +6,7 @@ const CalendarSyncInterval = require("./calendarSyncInterval");
 const { CALENDAR_LOOKBACK_MS } = require("./calendarCacheWindow");
 const { extractMeetingUrl } = require("./meetingJoinUrl");
 const { broadcastToWindows } = require("./windowBroadcast");
+const { LIVE_CHECK_TIMEOUT_MS } = require("./calendarReminderScheduler");
 
 const GRAPH_API_BASE = "https://graph.microsoft.com/v1.0";
 
@@ -13,6 +14,9 @@ const GRAPH_API_BASE = "https://graph.microsoft.com/v1.0";
 // the series is the nearest page to open without a request per occurrence.
 const SERIES_MASTER_FIELDS =
   "subject,isAllDay,isCancelled,showAs,responseStatus,onlineMeeting,onlineMeetingUrl,location,bodyPreview,organizer,attendees,hideAttendees,isOrganizer,webLink";
+// A reminder reads one event. id is always returned; start and end are not on
+// the series-master field list because a delta stub already carries them.
+const REMINDER_EVENT_FIELDS = `id,start,end,${SERIES_MASTER_FIELDS}`;
 
 // Graph's deltaLink permanently encodes the calendarView window it was created
 // with — it never rolls forward. Sync from CALENDAR_LOOKBACK_MS back to 38 days
@@ -69,6 +73,9 @@ class MicrosoftCalendarManager {
       maxIntervalMs: 30 * 60 * 1000,
       logScope: "mcal",
     });
+    this.reminderScheduler?.registerLiveCheck?.("microsoft", (event, signal) =>
+      this.refreshEventForReminder(event, signal)
+    );
   }
 
   start() {
@@ -566,7 +573,79 @@ class MicrosoftCalendarManager {
     broadcastToWindows("mcal-connection-changed", { accounts });
   }
 
-  async _apiGet(path, accountEmail, signal = this._syncAbort.signal) {
+  // One events.get when a reminder is due. A 404/410 drops the local row. A
+  // cancelled or declined event is written back the way sync would, and a new
+  // start is stored so the scheduler can arm that time. Anything else throws
+  // and the reminder falls back to the local copy.
+  async refreshEventForReminder(event, signal = this._syncAbort.signal) {
+    signal.throwIfAborted();
+    if (!event?.id || !event.calendar_id) {
+      throw new Error("Calendar event is missing an id");
+    }
+    const calendar = { id: event.calendar_id, account_email: event.account_email };
+    let item;
+    try {
+      item = await this._apiGet(
+        `/me/calendars/${encodeURIComponent(calendar.id)}/events/${encodeURIComponent(event.id)}?$select=${REMINDER_EVENT_FIELDS}`,
+        calendar.account_email,
+        signal,
+        LIVE_CHECK_TIMEOUT_MS
+      );
+    } catch (err) {
+      signal.throwIfAborted();
+      if (err.statusCode === 404 || err.statusCode === 410) {
+        this.databaseManager.removeCalendarEvents(
+          [event.id],
+          "microsoft",
+          calendar.id,
+          calendar.account_email
+        );
+        return { suppress: true, reason: "deleted" };
+      }
+      throw err;
+    }
+    signal.throwIfAborted();
+    if (!item || typeof item.id !== "string") {
+      throw new Error("Live calendar event was not returned");
+    }
+    if (item.isCancelled) {
+      this._writeReminderEvent(event, item, calendar, signal);
+      return { suppress: true, reason: "cancelled" };
+    }
+    const mapped = this._mapEvent(item, calendar);
+    if (!mapped.start_time) throw new Error("Live calendar event was not returned");
+    signal.throwIfAborted();
+    if (mapped.self_response_status === "declined") {
+      this.databaseManager.upsertCalendarEvents([mapped], calendar.account_email);
+      return { suppress: true, reason: "declined" };
+    }
+    if (!sameInstant(event.start_time, mapped.start_time)) {
+      this.databaseManager.upsertCalendarEvents([mapped], calendar.account_email);
+      return { suppress: true, reason: "moved" };
+    }
+    return { suppress: false };
+  }
+
+  // Keep a cancelled row when Graph still describes it, so a linked note does
+  // not lose the meeting. A body with no start is removed instead.
+  _writeReminderEvent(event, item, calendar, signal) {
+    signal.throwIfAborted();
+    if (item.start?.dateTime) {
+      this.databaseManager.upsertCalendarEvents(
+        [this._mapEvent(item, calendar)],
+        calendar.account_email
+      );
+      return;
+    }
+    this.databaseManager.removeCalendarEvents(
+      [event.id],
+      "microsoft",
+      calendar.id,
+      calendar.account_email
+    );
+  }
+
+  async _apiGet(path, accountEmail, signal = this._syncAbort.signal, timeoutMs = 10000) {
     signal.throwIfAborted();
     const accessToken = await this.oauth.getValidAccessToken(accountEmail);
     signal.throwIfAborted();
@@ -578,7 +657,7 @@ class MicrosoftCalendarManager {
         Authorization: `Bearer ${accessToken}`,
         Prefer: 'outlook.timezone="UTC"',
       },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
       useSessionCookies: false,
     });
     const text = await response.text();
@@ -600,6 +679,12 @@ class MicrosoftCalendarManager {
     }
     return parsed;
   }
+}
+
+function sameInstant(left, right) {
+  const a = Date.parse(left);
+  const b = Date.parse(right);
+  return Number.isFinite(a) && a === b;
 }
 
 module.exports = MicrosoftCalendarManager;

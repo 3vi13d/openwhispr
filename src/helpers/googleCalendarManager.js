@@ -6,6 +6,7 @@ const CalendarSyncInterval = require("./calendarSyncInterval");
 const { CALENDAR_LOOKBACK_MS } = require("./calendarCacheWindow");
 const { extractMeetingUrl } = require("./meetingJoinUrl");
 const { broadcastToWindows } = require("./windowBroadcast");
+const { LIVE_CHECK_TIMEOUT_MS } = require("./calendarReminderScheduler");
 
 const CALENDAR_API_BASE = "https://www.googleapis.com/calendar/v3";
 const ALL_DAY_TIMEZONE_PADDING_MS = 48 * 60 * 60 * 1000;
@@ -64,6 +65,9 @@ class GoogleCalendarManager {
       maxIntervalMs: 30 * 60 * 1000,
       logScope: "gcal",
     });
+    this.reminderScheduler?.registerLiveCheck?.("google", (event, signal) =>
+      this.refreshEventForReminder(event, signal)
+    );
   }
 
   start() {
@@ -366,46 +370,7 @@ class GoogleCalendarManager {
         continue;
       }
 
-      const isAllDay = !item.start?.dateTime;
-      const userIsOrganizer =
-        (selfIsUser && item.organizer?.self === true) ||
-        item.organizer?.email?.toLowerCase() === ownEmail;
-      const selfAttendee = selfIsUser
-        ? item.attendees?.find((attendee) => attendee.self === true)
-        : item.attendees?.find((attendee) => attendee.email?.toLowerCase() === ownEmail);
-      toUpsert.push({
-        id: item.id,
-        calendar_id: calendar.id,
-        provider: "google",
-        summary: item.summary || null,
-        start_time: item.start?.dateTime || item.start?.date,
-        end_time: item.end?.dateTime || item.end?.date,
-        is_all_day: isAllDay,
-        status: item.status || "confirmed",
-        availability_status: item.transparency === "transparent" ? "free" : "busy",
-        self_response_status: GOOGLE_RESPONSE_STATUSES.has(selfAttendee?.responseStatus)
-          ? selfAttendee.responseStatus
-          : "unknown",
-        hangout_link: item.hangoutLink || extractMeetingUrl([item.location, item.description]),
-        conference_data: item.conferenceData ? JSON.stringify(item.conferenceData) : null,
-        organizer_email: item.organizer?.email || null,
-        web_link: eventWebLink(item.htmlLink, accountEmail),
-        attendees_count: item.attendees?.length || 0,
-        attendees_omitted: googleAttendeesOmitted(item, accessRole, userIsOrganizer),
-        attendees: item.attendees
-          ? JSON.stringify(
-              item.attendees.map((a) => ({
-                email: a.email,
-                displayName: a.displayName || null,
-                responseStatus: a.responseStatus || null,
-                // Stored self means the user, as on Microsoft and Apple; on a
-                // shared calendar Google's flag marks the calendar's owner.
-                self: selfIsUser ? a.self === true : a.email?.toLowerCase() === ownEmail,
-                ...(a.resource ? { resource: true } : {}),
-              }))
-            )
-          : null,
-      });
+      toUpsert.push(this._mapEvent(item, calendar, accessRole));
 
       if (item.attendees) {
         for (const a of item.attendees) {
@@ -526,7 +491,129 @@ class GoogleCalendarManager {
     broadcastToWindows("gcal-connection-changed", { accounts });
   }
 
-  async _apiGet(path, accountEmail = null, signal = this._syncAbort.signal) {
+  // One events.get when a reminder is due. A 404/410 or a cancelled event is
+  // removed, matching sync. A decline or a new start is written back so the
+  // scheduler can drop the popup or arm the new time. Anything else throws
+  // and the reminder falls back to the local copy.
+  async refreshEventForReminder(event, signal = this._syncAbort.signal) {
+    signal.throwIfAborted();
+    if (!event?.id || !event.calendar_id) {
+      throw new Error("Calendar event is missing an id");
+    }
+    const calendar = this._calendarForReminder(event);
+    let item;
+    try {
+      item = await this._apiGet(
+        `/calendars/${encodeURIComponent(calendar.id)}/events/${encodeURIComponent(event.id)}`,
+        calendar.account_email,
+        signal,
+        LIVE_CHECK_TIMEOUT_MS
+      );
+    } catch (err) {
+      signal.throwIfAborted();
+      if (err.statusCode === 404 || err.statusCode === 410) {
+        this.databaseManager.removeCalendarEvents(
+          [event.id],
+          "google",
+          calendar.id,
+          calendar.account_email
+        );
+        return { suppress: true, reason: "deleted" };
+      }
+      throw err;
+    }
+    signal.throwIfAborted();
+    return this._reminderOutcome(event, item, calendar, signal);
+  }
+
+  _reminderOutcome(event, item, calendar, signal) {
+    if (!item || typeof item.id !== "string") {
+      throw new Error("Live calendar event was not returned");
+    }
+    if (item.status === "cancelled") {
+      signal.throwIfAborted();
+      this.databaseManager.removeCalendarEvents(
+        [event.id],
+        "google",
+        calendar.id,
+        calendar.account_email
+      );
+      return { suppress: true, reason: "cancelled" };
+    }
+    const mapped = this._mapEvent(item, calendar, null);
+    if (!mapped.start_time) throw new Error("Live calendar event was not returned");
+    signal.throwIfAborted();
+    if (mapped.self_response_status === "declined") {
+      this.databaseManager.upsertCalendarEvents([mapped], calendar.account_email);
+      return { suppress: true, reason: "declined" };
+    }
+    if (!sameInstant(event.start_time, mapped.start_time)) {
+      this.databaseManager.upsertCalendarEvents([mapped], calendar.account_email);
+      return { suppress: true, reason: "moved" };
+    }
+    return { suppress: false };
+  }
+
+  _calendarForReminder(event) {
+    const rows =
+      typeof this.databaseManager.getGoogleCalendars === "function"
+        ? this.databaseManager.getGoogleCalendars(event.account_email)
+        : [];
+    return (
+      rows.find((row) => row.id === event.calendar_id) || {
+        id: event.calendar_id,
+        account_email: event.account_email,
+        is_primary: event.calendar_id === event.account_email ? 1 : 0,
+      }
+    );
+  }
+
+  _mapEvent(item, calendar, accessRole) {
+    const accountEmail = calendar.account_email;
+    const ownEmail = (accountEmail || "").toLowerCase();
+    const selfIsUser = Boolean(calendar.is_primary) || calendar.id === accountEmail;
+    const userIsOrganizer =
+      (selfIsUser && item.organizer?.self === true) ||
+      item.organizer?.email?.toLowerCase() === ownEmail;
+    const selfAttendee = selfIsUser
+      ? item.attendees?.find((attendee) => attendee.self === true)
+      : item.attendees?.find((attendee) => attendee.email?.toLowerCase() === ownEmail);
+    return {
+      id: item.id,
+      calendar_id: calendar.id,
+      provider: "google",
+      summary: item.summary || null,
+      start_time: item.start?.dateTime || item.start?.date,
+      end_time: item.end?.dateTime || item.end?.date,
+      is_all_day: !item.start?.dateTime,
+      status: item.status || "confirmed",
+      availability_status: item.transparency === "transparent" ? "free" : "busy",
+      self_response_status: GOOGLE_RESPONSE_STATUSES.has(selfAttendee?.responseStatus)
+        ? selfAttendee.responseStatus
+        : "unknown",
+      hangout_link: item.hangoutLink || extractMeetingUrl([item.location, item.description]),
+      conference_data: item.conferenceData ? JSON.stringify(item.conferenceData) : null,
+      organizer_email: item.organizer?.email || null,
+      web_link: eventWebLink(item.htmlLink, accountEmail),
+      attendees_count: item.attendees?.length || 0,
+      attendees_omitted: googleAttendeesOmitted(item, accessRole, userIsOrganizer),
+      attendees: item.attendees
+        ? JSON.stringify(
+            item.attendees.map((a) => ({
+              email: a.email,
+              displayName: a.displayName || null,
+              responseStatus: a.responseStatus || null,
+              // Stored self means the user, as on Microsoft and Apple; on a
+              // shared calendar Google's flag marks the calendar's owner.
+              self: selfIsUser ? a.self === true : a.email?.toLowerCase() === ownEmail,
+              ...(a.resource ? { resource: true } : {}),
+            }))
+          )
+        : null,
+    };
+  }
+
+  async _apiGet(path, accountEmail = null, signal = this._syncAbort.signal, timeoutMs = 10000) {
     signal.throwIfAborted();
     const accessToken = await this.oauth.getValidAccessToken(accountEmail);
     signal.throwIfAborted();
@@ -535,7 +622,7 @@ class GoogleCalendarManager {
     const response = await net.fetch(urlString, {
       method: "GET",
       headers: { Authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
       useSessionCookies: false,
     });
     const text = await response.text();
@@ -557,6 +644,12 @@ class GoogleCalendarManager {
     }
     return parsed;
   }
+}
+
+function sameInstant(left, right) {
+  const a = Date.parse(left);
+  const b = Date.parse(right);
+  return Number.isFinite(a) && a === b;
 }
 
 module.exports = GoogleCalendarManager;

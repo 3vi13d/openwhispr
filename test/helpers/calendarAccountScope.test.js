@@ -765,29 +765,34 @@ test("both invitees keep their meeting, reminder and note link after incremental
     handleCalendarReminder: (event) => delivered.push(event.summary),
   };
   const start = inMinutes(0.75);
-  manager._apiGet = async (path, email) => ({
-    items: path.includes("syncToken=")
-      ? []
-      : [
-          {
-            id: "invite",
-            summary: email,
-            start: { dateTime: start },
-            end: { dateTime: inMinutes(45) },
-            attendees: [{ email: "guest@example.org" }],
-          },
-        ],
-    nextSyncToken: email,
-  });
+  manager._apiGet = async (path, email) => {
+    const event = {
+      id: "invite",
+      status: "confirmed",
+      summary: email,
+      start: { dateTime: start },
+      end: { dateTime: inMinutes(45) },
+      attendees: [{ email: "guest@example.org" }],
+    };
+    // A due reminder reads that one event. Same start, so the popup still fires.
+    if (path.includes("/events/")) return event;
+    return {
+      items: path.includes("syncToken=") ? [] : [event],
+      nextSyncToken: email,
+    };
+  };
 
+  const settleReminders = () => new Promise((resolve) => setImmediate(resolve));
   const bob = "bob@example.org";
   for (const email of [ALICE, bob]) {
     db.setActiveAccountId(email);
     connectGoogle(db, email);
     await manager.syncEvents();
+    await settleReminders();
   }
   db.setActiveAccountId(ALICE);
   await manager.syncEvents();
+  await settleReminders();
   assert.deepEqual(delivered, [ALICE, bob]);
   assert.deepEqual(
     db.getUpcomingEvents(60).map((event) => event.summary),

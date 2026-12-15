@@ -2,6 +2,10 @@ const debugLogger = require("./debugLogger");
 const { getMeetingJoinUrl } = require("./meetingJoinUrl");
 
 const MEETING_REMINDER_LEAD_MS = 60 * 1000;
+// One live read of the event that is about to be announced. Long enough for a
+// token refresh plus the provider, short enough that a hung request still
+// shows the reminder from the local copy.
+const LIVE_CHECK_TIMEOUT_MS = 3000;
 
 function notificationKey(event) {
   return `${event.provider || "google"}:${event.id}`;
@@ -13,9 +17,10 @@ function isReminderEligible(event) {
   return event.attendees_count > 0 || getMeetingJoinUrl(event);
 }
 
-// Provider-agnostic meeting reminder scheduling. Reads only the shared
-// calendar_events table (deduped across providers), so a single scheduler
-// serves both calendar managers without double-firing reminders.
+// Provider-agnostic meeting reminder scheduling. Reads the shared
+// calendar_events table (deduped across providers). When a reminder is due,
+// the event's provider confirms that one event so a sync that has not run
+// yet cannot announce a meeting that was moved, cancelled, or declined.
 class CalendarReminderScheduler {
   constructor(databaseManager) {
     this.databaseManager = databaseManager;
@@ -23,6 +28,14 @@ class CalendarReminderScheduler {
     this.meetingEndTimer = null;
     this.activeMeeting = null;
     this.notifiedMeetings = new Map();
+    this._liveChecks = new Map();
+    // Delivery key -> token for the confirmation currently in flight.
+    this._confirming = new Map();
+  }
+
+  // Managers register the single-event read. Sync never calls it.
+  registerLiveCheck(provider, check) {
+    this._liveChecks.set(provider, check);
   }
 
   // A shared invitation has the same public ID for both accounts. Deliver
@@ -107,6 +120,91 @@ class CalendarReminderScheduler {
       return;
     }
 
+    const check = this._liveChecks.get(event.provider || "google");
+    if (!check) {
+      this._deliverReminder(event);
+      return;
+    }
+
+    const key = this._deliveryKey(event);
+    // The in-flight confirmation schedules whatever is still due when it ends.
+    if (this._confirming.get(key)) return;
+
+    const token = {};
+    this._confirming.set(key, token);
+    void this._deliverAfterLiveCheck(event, check, token);
+  }
+
+  async _deliverAfterLiveCheck(event, check, token) {
+    const key = this._deliveryKey(event);
+    let outcome = null;
+    try {
+      outcome = await this._runLiveCheck(check, event);
+    } catch (error) {
+      if (this._confirming.get(key) !== token) return;
+      debugLogger.warn(
+        "Live calendar check failed; showing reminder from local copy",
+        { provider: event.provider, error: error.message },
+        "calendar"
+      );
+    }
+
+    if (this._confirming.get(key) !== token) return;
+    this._confirming.delete(key);
+
+    if (outcome?.suppress) {
+      debugLogger.info(
+        "Calendar reminder suppressed after live check",
+        { provider: event.provider, reason: outcome.reason },
+        "calendar"
+      );
+      // A moved event stays eligible at its new time. A cancelled, declined,
+      // or deleted one should already be gone from the upcoming list; if the
+      // local copy still shows it as due, remember it so we do not ask again.
+      if (outcome.reason !== "moved" && this._currentEvent(event)) {
+        this.notifiedMeetings.set(key, { key, suppressed: outcome.reason });
+      }
+      this.scheduleNextMeeting();
+      return;
+    }
+
+    const current = this._currentEvent(event);
+    if (
+      !current ||
+      !isReminderEligible(current) ||
+      this.notifiedMeetings.has(this._deliveryKey(current))
+    ) {
+      this.scheduleNextMeeting();
+      return;
+    }
+    this._deliverReminder(current);
+  }
+
+  _runLiveCheck(check, event) {
+    const controller = new AbortController();
+    let timer;
+    return new Promise((resolve, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        const error = new Error("Live calendar check timed out");
+        error.code = "LIVE_CHECK_TIMEOUT";
+        reject(error);
+      }, LIVE_CHECK_TIMEOUT_MS);
+      Promise.resolve()
+        .then(() => check(event, controller.signal))
+        .then(resolve, (error) => {
+          if (controller.signal.aborted) {
+            const timeout = new Error("Live calendar check timed out");
+            timeout.code = "LIVE_CHECK_TIMEOUT";
+            reject(timeout);
+            return;
+          }
+          reject(error);
+        });
+    }).finally(() => clearTimeout(timer));
+  }
+
+  _deliverReminder(event) {
     this.activeMeeting = event;
     const delivery = { key: this._deliveryKey(event) };
     this.notifiedMeetings.set(delivery.key, delivery);
@@ -117,6 +215,13 @@ class CalendarReminderScheduler {
     this._scheduleMeetingEnd(event);
 
     this.scheduleNextMeeting();
+  }
+
+  _invalidateConfirmations(provider) {
+    const prefix = provider ? this._deliveryPrefix(provider) : null;
+    for (const key of [...this._confirming.keys()]) {
+      if (!prefix || key.startsWith(prefix)) this._confirming.delete(key);
+    }
   }
 
   onMeetingEnd() {
@@ -188,6 +293,7 @@ class CalendarReminderScheduler {
     }
     this._clearMeetingEndTimer();
     this.activeMeeting = null;
+    this._invalidateConfirmations(null);
   }
 
   // Re-arm after one provider's data changes without forgetting reminders
@@ -203,6 +309,7 @@ class CalendarReminderScheduler {
       clearTimeout(this.nextMeetingTimer);
       this.nextMeetingTimer = null;
     }
+    this._invalidateConfirmations(provider);
 
     if (this.activeMeeting?.provider === provider) {
       this.activeMeeting = null;
@@ -219,3 +326,4 @@ class CalendarReminderScheduler {
 }
 
 module.exports = CalendarReminderScheduler;
+module.exports.LIVE_CHECK_TIMEOUT_MS = LIVE_CHECK_TIMEOUT_MS;

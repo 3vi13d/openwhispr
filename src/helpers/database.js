@@ -21,6 +21,7 @@ const debugLogger = require("./debugLogger");
 const { buildNoteSearchQuery } = require("./noteSearch");
 const { normalizeStoredSpeakerCount } = require("./speakerCount");
 const { parseEventTime } = require("./calendarAvailability");
+const { calendarSyncHealth } = require("./calendarSyncHealth");
 const { mobileGoogleEventId } = require("./calendarNoteLink");
 const { isCloudEntryNewer } = require("./cloudSyncGuards");
 // An explicit zone marks an instant this app captured at dictation time. A
@@ -2064,6 +2065,18 @@ class DatabaseManager {
       }
 
       this.db.exec(CALENDAR_SCHEMA.calendar_events);
+
+      // Last successful sync and a refresh failure, per connected login.
+      // Recovery updates this row only. It does not drop the login or its events.
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS calendar_sync_status (
+          provider TEXT NOT NULL,
+          account_email TEXT NOT NULL DEFAULT '',
+          last_success_at INTEGER,
+          refresh_failed INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (provider, account_email)
+        )
+      `);
 
       try {
         this.db.exec(
@@ -10738,6 +10751,127 @@ class DatabaseManager {
     }
   }
 
+  // Writes sync health only. A failed refresh keeps the login and its events.
+  recordCalendarSyncOutcomes(provider, outcomes, now = Date.now()) {
+    try {
+      if (!this.db) throw new Error("Database not initialized");
+      const stmt = this.db.prepare(
+        `INSERT INTO calendar_sync_status (provider, account_email, last_success_at, refresh_failed)
+         VALUES (@provider, @account_email, @last_success_at, @refresh_failed)
+         ON CONFLICT(provider, account_email) DO UPDATE SET
+           last_success_at = CASE
+             WHEN excluded.refresh_failed = 0 THEN excluded.last_success_at
+             ELSE calendar_sync_status.last_success_at
+           END,
+           refresh_failed = excluded.refresh_failed`
+      );
+      const write = this.db.transaction((rows) => {
+        for (const outcome of rows) {
+          stmt.run({
+            provider,
+            account_email: outcome.accountEmail || "",
+            last_success_at: outcome.success ? now : null,
+            refresh_failed: outcome.refreshFailed ? 1 : 0,
+          });
+        }
+      });
+      write(outcomes);
+    } catch (error) {
+      debugLogger.error(
+        "Error recording calendar sync health",
+        { provider, error: error.message },
+        "calendar"
+      );
+      throw error;
+    }
+  }
+
+  // Connected logins only. lastSuccessAt prefers the recorded sync, then the
+  // newest stored event, so a calendar that last wrote events before this
+  // column existed is still judged from those rows.
+  getCalendarSyncHealth(now = Date.now()) {
+    try {
+      if (!this.db) throw new Error("Database not initialized");
+      const accounts = [];
+      for (const account of this.getMicrosoftAccounts()) {
+        accounts.push(
+          this._calendarSyncHealthRow(
+            "microsoft",
+            account.email,
+            "microsoft_calendar_tokens",
+            "microsoft_email",
+            now
+          )
+        );
+      }
+      for (const account of this.getGoogleAccounts()) {
+        accounts.push(
+          this._calendarSyncHealthRow(
+            "google",
+            account.email,
+            "google_calendar_tokens",
+            "google_email",
+            now
+          )
+        );
+      }
+      if (this.getAppleCalendars().length > 0) {
+        accounts.push(this._calendarSyncHealthRow("apple", "", null, null, now));
+      }
+      return accounts;
+    } catch (error) {
+      debugLogger.error("Error reading calendar sync health", { error: error.message }, "calendar");
+      throw error;
+    }
+  }
+
+  _calendarSyncHealthRow(provider, email, tokenTable, emailColumn, now) {
+    const status = this.db
+      .prepare(
+        `SELECT last_success_at, refresh_failed FROM calendar_sync_status
+         WHERE provider = ? AND account_email = ?`
+      )
+      .get(provider, email);
+    const events = this.db
+      .prepare(
+        `SELECT CAST(strftime('%s', MAX(synced_at)) AS INTEGER) * 1000 AS ms
+         FROM calendar_events WHERE provider = ? AND account_email = ?`
+      )
+      .get(provider, email);
+    let connectedAt = null;
+    if (tokenTable) {
+      const token = this.db
+        .prepare(
+          `SELECT CAST(strftime('%s', created_at) AS INTEGER) * 1000 AS ms
+           FROM ${tokenTable} WHERE ${emailColumn} = ?`
+        )
+        .get(email);
+      connectedAt = numberOrNull(token?.ms);
+    } else {
+      const apple = this.db
+        .prepare(
+          `SELECT CAST(strftime('%s', MIN(created_at)) AS INTEGER) * 1000 AS ms FROM apple_calendars`
+        )
+        .get();
+      connectedAt = numberOrNull(apple?.ms);
+    }
+    const recorded = numberOrNull(status?.last_success_at);
+    const fromEvents = numberOrNull(events?.ms);
+    const lastSuccessAt = recorded ?? fromEvents;
+    return {
+      provider,
+      email,
+      lastSuccessAt,
+      ...calendarSyncHealth({
+        connected: true,
+        lastSuccessAt,
+        connectedAt,
+        now,
+        refreshFailed: status?.refresh_failed === 1,
+      }),
+    };
+  }
+
   // The account's other addresses (primary SMTP address, aliases), which
   // attendee lists use instead of the sign-in name.
   saveMicrosoftOwnAddresses(email, addresses) {
@@ -15355,6 +15489,10 @@ class DatabaseManager {
       throw error;
     }
   }
+}
+
+function numberOrNull(value) {
+  return Number.isFinite(value) ? value : null;
 }
 
 module.exports = DatabaseManager;

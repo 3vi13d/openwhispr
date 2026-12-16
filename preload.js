@@ -1706,6 +1706,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("gcal-set-calendar-selection", calendarId, isSelected),
   gcalSetPrimaryOnly: (value) => ipcRenderer.invoke("gcal-set-primary-only", value),
   gcalSyncEvents: () => ipcRenderer.invoke("gcal-sync-events"),
+  getCalendarSyncHealth: () => ipcRenderer.invoke("calendar-get-sync-health"),
+  retryStaleCalendarSync: () => ipcRenderer.invoke("calendar-retry-stale-sync"),
   gcalGetUpcomingEvents: (windowMinutes, options) =>
     ipcRenderer.invoke("gcal-get-upcoming-events", windowMinutes, options),
   connectorStatus: () => ipcRenderer.invoke("connector-status"),

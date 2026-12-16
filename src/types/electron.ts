@@ -4225,6 +4225,17 @@ declare global {
       ) => Promise<{ success: boolean; error?: string }>;
       gcalSetPrimaryOnly?: (value: boolean) => Promise<{ success: boolean; error?: string }>;
       gcalSyncEvents?: () => Promise<{ success: boolean; error?: string }>;
+      getCalendarSyncHealth?: () => Promise<{
+        success: boolean;
+        accounts: Array<{
+          provider: "google" | "microsoft" | "apple";
+          email: string;
+          stale: boolean;
+          needsReconnect: boolean;
+          lastSuccessAt: number | null;
+        }>;
+      }>;
+      retryStaleCalendarSync?: () => Promise<{ success: boolean; attempted: boolean }>;
       gcalGetUpcomingEvents?: (
         windowMinutes?: number,
         options?: { includeAllDay?: boolean }

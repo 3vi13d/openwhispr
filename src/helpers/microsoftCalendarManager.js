@@ -7,6 +7,7 @@ const { CALENDAR_LOOKBACK_MS } = require("./calendarCacheWindow");
 const { extractMeetingUrl } = require("./meetingJoinUrl");
 const { broadcastToWindows } = require("./windowBroadcast");
 const { LIVE_CHECK_TIMEOUT_MS } = require("./calendarReminderScheduler");
+const { noteCalendarSyncAttempts } = require("./calendarSyncHealth");
 
 const GRAPH_API_BASE = "https://graph.microsoft.com/v1.0";
 
@@ -256,14 +257,21 @@ class MicrosoftCalendarManager {
     const selectedCalendars = this.databaseManager.getSelectedMicrosoftCalendars();
     if (selectedCalendars.length === 0) return this.reminderScheduler.scheduleNextMeeting();
 
+    const attempts = [];
     const requests = this._syncAbort.calendars(selectedCalendars, signal);
     for (const { calendar, signal: loginSignal } of requests) {
+      const accountEmail = calendar.account_email;
       try {
         loginSignal.throwIfAborted();
         await this._syncCalendar(calendar, loginSignal);
+        attempts.push({ accountEmail, error: null });
       } catch (err) {
         signal.throwIfAborted();
-        if (loginSignal.aborted) continue;
+        if (loginSignal.aborted) {
+          attempts.push({ accountEmail, aborted: true });
+          continue;
+        }
+        attempts.push({ accountEmail, error: err });
         debugLogger.error(
           "Error syncing calendar",
           { calendarId: calendar.id, error: err.message },
@@ -273,6 +281,7 @@ class MicrosoftCalendarManager {
     }
 
     signal.throwIfAborted();
+    noteCalendarSyncAttempts(this.databaseManager, "microsoft", attempts);
     broadcastToWindows("mcal-events-synced", {});
     this.reminderScheduler.scheduleNextMeeting();
   }

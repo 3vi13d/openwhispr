@@ -69,6 +69,7 @@ function eventTomorrow() {
 }
 
 const byText = (text) => (element) => element.tagName === "BUTTON" && element.textContent === text;
+const includesText = (text) => (element) => (element.textContent || "").includes(text);
 
 test("a meeting synced into today leaves the grass and releases its rustle", async (t) => {
   const { root, container, UpcomingMeetings, rustles } = await mountUpcomingMeetings(t);
@@ -231,4 +232,31 @@ test("an outside guest leaves only Join or a manual note", async (t) => {
     );
   assert.deepEqual(opened, [linked.hangout_link]);
   assert.deepEqual(joins, [[event.id, true]]);
+});
+
+test("an empty today card warns when a connected calendar is out of sync", async (t) => {
+  const { root, container, UpcomingMeetings } = await mountUpcomingMeetings(t);
+  await React.act(async () =>
+    root.render(
+      React.createElement(UpcomingMeetings, {
+        isLoading: false,
+        isConnected: true,
+        onConnectCalendar() {},
+        events: [eventTomorrow()],
+        syncHealth: [
+          {
+            provider: "microsoft",
+            email: "ed@example.com",
+            stale: true,
+            needsReconnect: true,
+            lastSuccessAt: Date.parse("2026-12-10T02:05:00.000Z"),
+          },
+        ],
+      })
+    )
+  );
+  assert.equal(findElement(container, includesText("upcoming.noEventsToday")), null);
+  assert.ok(findElement(container, includesText("upcoming.calendarNeedsReconnect")));
+  assert.ok(findElement(container, byText("upcoming.reconnectCalendar")));
+  assert.equal(findElement(container, byText("upcoming.touchGrass")), null);
 });

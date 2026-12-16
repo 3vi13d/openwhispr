@@ -6,6 +6,7 @@ const { extractMeetingUrl } = require("./meetingJoinUrl");
 const { CALENDAR_LOOKBACK_MS } = require("./calendarCacheWindow");
 const { broadcastToWindows } = require("./windowBroadcast");
 const { FOCUS_SYNC_THROTTLE_MS } = require("./calendarSyncInterval");
+const { noteCalendarSyncAttempts } = require("./calendarSyncHealth");
 
 const BINARY_NAME = "macos-calendar-listener";
 const HELPER_RESTART_BASE_MS = 1000;
@@ -102,6 +103,10 @@ class AppleCalendarManager {
         // already exited
       }
     }
+  }
+
+  requestSync() {
+    this._requestSync();
   }
 
   syncOnFocus() {
@@ -311,6 +316,7 @@ class AppleCalendarManager {
         }
       }
       this.databaseManager.syncCalendarContacts("apple", null, contacts, notContacts);
+      noteCalendarSyncAttempts(this.databaseManager, "apple", [{ accountEmail: "", error: null }]);
 
       broadcastToWindows("acal-events-synced", {});
       this.reminderScheduler.scheduleNextMeeting();

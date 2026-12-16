@@ -61,7 +61,7 @@ function MeetingsHome({ userName, onOpenNote, onOpenIntegrations }: MeetingsHome
   const { t } = useTranslation();
   const locale = useUiLocale();
   const { toast } = useToast();
-  const { events, isLoading: eventsLoading, isConnected } = useUpcomingEvents();
+  const { events, isLoading: eventsLoading, isConnected, syncHealth } = useUpcomingEvents();
   const isRecording = useMeetingRecordingStore((s) => s.isRecording);
   const recordingNoteId = useMeetingRecordingStore((s) => s.recordingNoteId);
   const recordingNoteTitle = useMeetingRecordingStore((s) => s.recordingNoteTitle);
@@ -207,6 +207,7 @@ function MeetingsHome({ userName, onOpenNote, onOpenIntegrations }: MeetingsHome
         isLoading={eventsLoading}
         isConnected={isConnected}
         onConnectCalendar={onOpenIntegrations}
+        syncHealth={syncHealth}
       />
     </div>
   );
@@ -434,6 +435,7 @@ function MeetingsHome({ userName, onOpenNote, onOpenIntegrations }: MeetingsHome
           isLoading={eventsLoading}
           isConnected={isConnected}
           onConnectCalendar={onOpenIntegrations}
+          syncHealth={syncHealth}
         />
       </section>
     </div>

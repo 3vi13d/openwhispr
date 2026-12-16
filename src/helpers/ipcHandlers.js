@@ -19948,6 +19948,57 @@ class IPCHandlers {
       }
     });
 
+    ipcMain.handle("calendar-get-sync-health", async () => {
+      try {
+        return { success: true, accounts: this.databaseManager.getCalendarSyncHealth() };
+      } catch (error) {
+        debugLogger.error("Calendar sync health failed", { error: error.message }, "calendar");
+        return { success: false, accounts: [] };
+      }
+    });
+
+    // One recovery pass for calendars already past the stale threshold.
+    // Syncs again and, when the login cannot refresh, leaves the saved login
+    // and events in place so the UI can ask for a reconnect.
+    ipcMain.handle("calendar-retry-stale-sync", async () => {
+      try {
+        const accounts = this.databaseManager.getCalendarSyncHealth();
+        const stale = new Set(
+          accounts.filter((account) => account.stale).map((account) => account.provider)
+        );
+        if (stale.size === 0) return { success: true, attempted: false };
+        const jobs = [];
+        if (stale.has("google") && this.googleCalendarManager) {
+          jobs.push(
+            this.googleCalendarManager.syncEvents().catch((error) => {
+              debugLogger.error(
+                "Stale Google calendar retry failed",
+                { error: error.message },
+                "gcal"
+              );
+            })
+          );
+        }
+        if (stale.has("microsoft") && this.microsoftCalendarManager) {
+          jobs.push(
+            this.microsoftCalendarManager.syncEvents().catch((error) => {
+              debugLogger.error(
+                "Stale Microsoft calendar retry failed",
+                { error: error.message },
+                "mcal"
+              );
+            })
+          );
+        }
+        if (stale.has("apple")) this.appleCalendarManager?.requestSync?.();
+        await Promise.all(jobs);
+        return { success: true, attempted: true };
+      } catch (error) {
+        debugLogger.error("Stale calendar retry failed", { error: error.message }, "calendar");
+        return { success: false, attempted: false };
+      }
+    });
+
     handleRemoteProduct("mcal-set-primary-only", async (_event, value) => {
       try {
         await this.microsoftCalendarManager.setPrimaryOnly(value);

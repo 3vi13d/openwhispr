@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Calendar, ExternalLink, Loader2, Mic, Monitor, Video } from "./icons";
 import { Button } from "./ui/button";
@@ -29,12 +29,60 @@ import { useToast } from "./ui/useToast";
 import TouchGrass from "./TouchGrass";
 import { createGrassRustle, type GrassRustle } from "../utils/grassRustle";
 import { formatTimeRange, parseEventDate } from "../utils/dateFormatting";
+import type { CalendarSyncAccount } from "../hooks/useUpcomingEvents";
 
 interface UpcomingMeetingsProps {
   events: CalendarEvent[];
   isLoading: boolean;
   isConnected: boolean;
   onConnectCalendar: () => void;
+  syncHealth?: CalendarSyncAccount[];
+}
+
+const PROVIDER_TITLE: Record<CalendarSyncAccount["provider"], string> = {
+  google: "integrations.googleCalendar.title",
+  microsoft: "integrations.microsoftCalendar.title",
+  apple: "integrations.appleCalendar.title",
+};
+
+function providerNames(accounts: CalendarSyncAccount[], t: (key: string) => string): string {
+  return [...new Set(accounts.map((account) => t(PROVIDER_TITLE[account.provider])))].join(", ");
+}
+
+function CalendarSyncNotice({
+  accounts,
+  onReconnect,
+}: {
+  accounts: CalendarSyncAccount[];
+  onReconnect: () => void;
+}) {
+  const { t } = useTranslation();
+  const reconnect = accounts.filter((account) => account.needsReconnect);
+  const staleOnly = accounts.filter((account) => account.stale && !account.needsReconnect);
+  if (reconnect.length === 0 && staleOnly.length === 0) return null;
+  return (
+    <div role="status" className="px-1 py-3 text-center">
+      {reconnect.length > 0 && (
+        <p className="text-sm font-medium text-amber">
+          {t("upcoming.calendarNeedsReconnect", { provider: providerNames(reconnect, t) })}
+        </p>
+      )}
+      {staleOnly.length > 0 && (
+        <p className={cn("text-[13px] text-amber", reconnect.length > 0 && "mt-1")}>
+          {t("upcoming.calendarOutOfSync", { provider: providerNames(staleOnly, t) })}
+        </p>
+      )}
+      {reconnect.length > 0 && (
+        <Button
+          variant="ghost"
+          onClick={onReconnect}
+          className={cn("mt-3", DAY_CARD_BUTTON_CLASS, "h-9 rounded-full px-5")}
+        >
+          {t("upcoming.reconnectCalendar")}
+        </Button>
+      )}
+    </div>
+  );
 }
 
 const openJoinUrl = (url: string) => {
@@ -282,7 +330,15 @@ function EventRow({ event, isNow }: { event: CalendarEvent; isNow: boolean }) {
   );
 }
 
-function DayCard({ group, isNowFn }: { group: DayGroup; isNowFn: (e: CalendarEvent) => boolean }) {
+function DayCard({
+  group,
+  isNowFn,
+  syncNotice,
+}: {
+  group: DayGroup;
+  isNowFn: (e: CalendarEvent) => boolean;
+  syncNotice?: ReactNode;
+}) {
   const { t, i18n } = useTranslation();
   // Non-null while the empty day shows the grass; it owns that visit's rustle audio.
   const [rustle, setRustle] = useState<GrassRustle | null>(null);
@@ -292,7 +348,8 @@ function DayCard({ group, isNowFn }: { group: DayGroup; isNowFn: (e: CalendarEve
   const returnFocusRef = useRef(false);
 
   // A sync can add a meeting to today while the grass is out; the day is no longer empty.
-  if (rustle && group.items.length > 0) setRustle(null);
+  // A stale calendar replaces the empty-day grass with the sync warning.
+  if (rustle && (group.items.length > 0 || syncNotice)) setRustle(null);
 
   useEffect(() => () => rustle?.dispose(), [rustle]);
 
@@ -351,7 +408,9 @@ function DayCard({ group, isNowFn }: { group: DayGroup; isNowFn: (e: CalendarEve
           around its corners. The opaque layer keeps the dark tint from mixing with it. */}
       <div className="rounded-t-xl bg-surface-primary">
         <div className="rounded-t-xl px-2">
-          {group.items.length === 0 && rustle ? (
+          {group.items.length === 0 && syncNotice ? (
+            syncNotice
+          ) : group.items.length === 0 && rustle ? (
             <TouchGrass
               rustle={rustle}
               height={sceneHeight}
@@ -404,6 +463,7 @@ export default function UpcomingMeetings({
   isLoading,
   isConnected,
   onConnectCalendar,
+  syncHealth,
 }: UpcomingMeetingsProps) {
   const { t } = useTranslation();
   const systemAudio = useSystemAudioPermission();
@@ -411,6 +471,12 @@ export default function UpcomingMeetings({
 
   const now = useMemo(() => new Date(), []);
   const groupedEvents = useMemo(() => groupEventsByDay(events, now), [events, now]);
+  const staleAccounts = (syncHealth ?? []).filter((account) => account.stale);
+  const syncNotice =
+    staleAccounts.length > 0 ? (
+      <CalendarSyncNotice accounts={staleAccounts} onReconnect={onConnectCalendar} />
+    ) : null;
+  const todayIsEmpty = groupedEvents.some((group) => group.isToday && group.items.length === 0);
 
   const isNowFn = (event: CalendarEvent) => {
     const start = new Date(event.start_time);
@@ -431,9 +497,12 @@ export default function UpcomingMeetings({
       {!isLoading && !isConnected && <ConnectCalendarCard />}
 
       {/* Connected, nothing scheduled */}
+      {!isLoading && isConnected && events.length === 0 && syncNotice}
+
       {!isLoading &&
         isConnected &&
         events.length === 0 &&
+        !syncNotice &&
         (needsSystemAudioGrant ? (
           <EmptyStateCard
             className="px-4 py-8"
@@ -475,10 +544,17 @@ export default function UpcomingMeetings({
         ))}
 
       {/* Day cards */}
+      {!isLoading && isConnected && events.length > 0 && !todayIsEmpty && syncNotice}
+
       {!isLoading && isConnected && groupedEvents.length > 0 && (
         <div className="space-y-2.5">
           {groupedEvents.map((group) => (
-            <DayCard key={group.key} group={group} isNowFn={isNowFn} />
+            <DayCard
+              key={group.key}
+              group={group}
+              isNowFn={isNowFn}
+              syncNotice={group.isToday && group.items.length === 0 ? syncNotice : null}
+            />
           ))}
         </div>
       )}

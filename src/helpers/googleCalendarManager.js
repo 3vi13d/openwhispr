@@ -7,6 +7,7 @@ const { CALENDAR_LOOKBACK_MS } = require("./calendarCacheWindow");
 const { extractMeetingUrl } = require("./meetingJoinUrl");
 const { broadcastToWindows } = require("./windowBroadcast");
 const { LIVE_CHECK_TIMEOUT_MS } = require("./calendarReminderScheduler");
+const { noteCalendarSyncAttempts } = require("./calendarSyncHealth");
 
 const CALENDAR_API_BASE = "https://www.googleapis.com/calendar/v3";
 const ALL_DAY_TIMEZONE_PADDING_MS = 48 * 60 * 60 * 1000;
@@ -269,14 +270,21 @@ class GoogleCalendarManager {
     const selectedCalendars = this.databaseManager.getSelectedCalendars();
     if (selectedCalendars.length === 0) return this.reminderScheduler.scheduleNextMeeting();
 
+    const attempts = [];
     const requests = this._syncAbort.calendars(selectedCalendars, signal);
     for (const { calendar, signal: loginSignal } of requests) {
+      const accountEmail = calendar.account_email;
       try {
         loginSignal.throwIfAborted();
         await this._syncCalendar(calendar, loginSignal);
+        attempts.push({ accountEmail, error: null });
       } catch (err) {
         signal.throwIfAborted();
-        if (loginSignal.aborted) continue;
+        if (loginSignal.aborted) {
+          attempts.push({ accountEmail, aborted: true });
+          continue;
+        }
+        attempts.push({ accountEmail, error: err });
         debugLogger.error(
           "Error syncing calendar",
           { calendarId: calendar.id, error: err.message },
@@ -286,6 +294,7 @@ class GoogleCalendarManager {
     }
 
     signal.throwIfAborted();
+    noteCalendarSyncAttempts(this.databaseManager, "google", attempts);
     broadcastToWindows("gcal-events-synced", {});
     this.reminderScheduler.scheduleNextMeeting();
   }

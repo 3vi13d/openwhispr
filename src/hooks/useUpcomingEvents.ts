@@ -3,10 +3,68 @@ import { useSettingsStore } from "../stores/settingsStore";
 import type { CalendarEvent } from "../types/calendar";
 import { hasOtherAttendees } from "../utils/calendarAttendees";
 
+export interface CalendarSyncAccount {
+  provider: "google" | "microsoft" | "apple";
+  email: string;
+  stale: boolean;
+  needsReconnect: boolean;
+  lastSuccessAt: number | null;
+}
+
 export interface UseUpcomingEventsReturn {
   events: CalendarEvent[];
   isLoading: boolean;
   isConnected: boolean;
+  syncHealth: CalendarSyncAccount[];
+}
+
+// One recovery attempt when a surface first sees a stale calendar. A later
+// sync event refreshes the warning; it does not start another timer.
+let lastStaleRetryAt = 0;
+const STALE_RETRY_GAP_MS = 60 * 1000;
+
+export function useCalendarSyncHealth(enabled: boolean): CalendarSyncAccount[] {
+  const [accounts, setAccounts] = useState<CalendarSyncAccount[]>([]);
+
+  const load = useCallback(async () => {
+    if (!enabled) {
+      setAccounts([]);
+      return;
+    }
+    try {
+      const result = await window.electronAPI?.getCalendarSyncHealth?.();
+      if (result?.success && Array.isArray(result.accounts)) setAccounts(result.accounts);
+    } catch {
+      // Keep the last reading. A failed status check is not a fresh calendar.
+    }
+  }, [enabled]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const stops = [
+      window.electronAPI?.onGcalEventsSynced?.(load),
+      window.electronAPI?.onMcalEventsSynced?.(load),
+      window.electronAPI?.onAcalEventsSynced?.(load),
+    ];
+    return () => {
+      for (const stop of stops) stop?.();
+    };
+  }, [enabled, load]);
+
+  const stale = accounts.some((account) => account.stale);
+  useEffect(() => {
+    if (!stale) return;
+    const now = Date.now();
+    if (now - lastStaleRetryAt < STALE_RETRY_GAP_MS) return;
+    lastStaleRetryAt = now;
+    void window.electronAPI?.retryStaleCalendarSync?.();
+  }, [stale]);
+
+  return accounts;
 }
 
 const LOOKAHEAD_DAYS = 7;
@@ -24,6 +82,7 @@ export function useUpcomingEvents(): UseUpcomingEventsReturn {
   const mcalAccounts = useSettingsStore((s) => s.mcalAccounts);
   const appleCalendarConnected = useSettingsStore((s) => s.appleCalendarConnected);
   const isConnected = gcalAccounts.length > 0 || mcalAccounts.length > 0 || appleCalendarConnected;
+  const syncHealth = useCalendarSyncHealth(isConnected);
 
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -79,5 +138,5 @@ export function useUpcomingEvents(): UseUpcomingEventsReturn {
     };
   }, [isConnected, fetchEvents]);
 
-  return { events, isLoading, isConnected };
+  return { events, isLoading, isConnected, syncHealth };
 }

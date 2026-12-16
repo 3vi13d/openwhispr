@@ -12,6 +12,7 @@ import { useSettingsStore } from "../../stores/settingsStore";
 import { useSystemAudioPermission } from "../../hooks/useSystemAudioPermission";
 import { canManageSystemAudioInApp } from "../../utils/systemAudioAccess";
 import { connectCalendar } from "../../utils/calendarConnect";
+import { useCalendarSyncHealth, type CalendarSyncAccount } from "../../hooks/useUpcomingEvents";
 import type { CalendarAccount, MicrosoftCalendarAccount } from "../../types/calendar";
 import { IntegrationsPane } from "./IntegrationsPane";
 import googleCalendarIcon from "../../assets/icons/google-calendar.svg";
@@ -24,9 +25,17 @@ interface ProviderRowProps {
   connected: boolean;
   isConnecting: boolean;
   onConnect: () => void;
+  syncWarning?: string | null;
 }
 
-function ProviderRow({ icon, i18nKey, connected, isConnecting, onConnect }: ProviderRowProps) {
+function ProviderRow({
+  icon,
+  i18nKey,
+  connected,
+  isConnecting,
+  onConnect,
+  syncWarning,
+}: ProviderRowProps) {
   const { t } = useTranslation();
   return (
     <SettingsPanelRow>
@@ -39,6 +48,7 @@ function ProviderRow({ icon, i18nKey, connected, isConnecting, onConnect }: Prov
           <p className="text-xs text-secondary/70 mt-0.5 leading-relaxed">
             {t(`${i18nKey}.description`)}
           </p>
+          {syncWarning && <p className="text-xs text-amber mt-1 leading-relaxed">{syncWarning}</p>}
         </div>
         {connected ? (
           <Badge variant="success" className="shrink-0">
@@ -187,6 +197,26 @@ export function CalendarsPane({ title }: CalendarsPaneProps): ReactElement {
   const { request: requestSystemAudioAccess } = systemAudio;
   const needsSystemAudioGrant = !systemAudio.granted && canManageSystemAudioInApp(systemAudio);
   const isMac = window.electronAPI?.getPlatform?.() === "darwin";
+  const syncHealth = useCalendarSyncHealth(
+    gcalAccounts.length > 0 || mcalAccounts.length > 0 || appleCalendarConnected
+  );
+  const syncWarning = (provider: CalendarSyncAccount["provider"]) => {
+    const accounts = syncHealth.filter((account) => account.provider === provider && account.stale);
+    if (accounts.length === 0) return null;
+    const providerName = t(
+      provider === "google"
+        ? "integrations.googleCalendar.title"
+        : provider === "microsoft"
+          ? "integrations.microsoftCalendar.title"
+          : "integrations.appleCalendar.title"
+    );
+    return t(
+      accounts.some((account) => account.needsReconnect)
+        ? "upcoming.calendarNeedsReconnect"
+        : "upcoming.calendarOutOfSync",
+      { provider: providerName }
+    );
+  };
 
   const startOAuth = useCallback(async () => {
     setIsConnecting(true);
@@ -342,6 +372,7 @@ export function CalendarsPane({ title }: CalendarsPaneProps): ReactElement {
           connected={gcalAccounts.length > 0}
           isConnecting={isConnecting}
           onConnect={handleConnect}
+          syncWarning={syncWarning("google")}
         />
         <CalendarAccountRows
           i18nKey="integrations.googleCalendar"
@@ -360,6 +391,7 @@ export function CalendarsPane({ title }: CalendarsPaneProps): ReactElement {
           connected={mcalAccounts.length > 0}
           isConnecting={isMsConnecting}
           onConnect={handleMicrosoftConnect}
+          syncWarning={syncWarning("microsoft")}
         />
         <CalendarAccountRows
           i18nKey="integrations.microsoftCalendar"
@@ -379,6 +411,7 @@ export function CalendarsPane({ title }: CalendarsPaneProps): ReactElement {
             connected={appleCalendarConnected}
             isConnecting={isAppleConnecting}
             onConnect={handleAppleConnect}
+            syncWarning={syncWarning("apple")}
           />
         )}
 

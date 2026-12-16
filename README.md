@@ -130,10 +130,12 @@ An unsigned local build is enough. You need Node.js 24 (`.nvmrc`) and the Xcode 
 ```bash
 nvm use
 npm install
-CSC_IDENTITY_AUTO_DISCOVERY=false npm run build:mac -- --arm64
+MICROSOFT_CALENDAR_CLIENT_ID='<Azure app client id>' CSC_IDENTITY_AUTO_DISCOVERY=false npm run build:mac -- --arm64
 ```
 
 `npm run build:mac` runs the Mac prebuild (native helpers included) and then packages the app. `--arm64` selects Apple Silicon. The app is written to `dist/mac-arm64/OpenWhispr.app`.
+
+Microsoft Calendar refresh uses `MICROSOFT_CALENDAR_CLIENT_ID`, a public OAuth client id (no client secret). Release builds write it into `.env` from the GitHub Actions secret of the same name, and electron-builder copies that file to `OpenWhispr.app/Contents/Resources/.env`. The packaged app loads it from there. It does not inherit the shell that ran the build, and the id is not in the repo: GitHub will not return a secret's value. Export it for the command above, or put it in a gitignored `.env` in the repo root. `npm run dev` reads that file directly and does not need the export. Do not commit the id.
 
 Quit OpenWhispr first. The fork uses the same data folder as the installed app, so notes, transcriptions, and models stay in `~/Library/Application Support/open-whispr`. Do not delete that folder.
 

@@ -1049,3 +1049,88 @@ test("Apple organizer identity is refreshed on upgrade and kept out of contacts"
     migrated.db.close();
   }
 });
+
+test("a calendar last synced on 9 Dec is stale on 16 Dec, and recovery keeps the login and its events", (t) => {
+  const db = createDb(t);
+  if (!db) return;
+  const now = Date.parse("2026-12-16T20:30:00.000Z");
+  try {
+    db.db
+      .prepare(
+        `INSERT INTO microsoft_calendar_tokens
+           (microsoft_email, access_token, refresh_token, expires_at, scope, account_id, legacy_unattributed, created_at)
+         VALUES ('ed@example.com', 'access-token', 'refresh-token', ?, 'Calendars.Read', ?, 0, '2026-12-10 02:05:00')`
+      )
+      .run(Date.parse("2026-12-10T02:48:00.000Z"), db.activeAccountId);
+    // Direct insert: the shared test wrapper drops the account argument and
+    // files the event under its own fixture login.
+    db.db
+      .prepare(
+        `INSERT INTO calendar_events
+           (id, calendar_id, account_email, provider, summary, start_time, end_time, synced_at)
+         VALUES ('evt-poc', 'outlook-cal', 'ed@example.com', 'microsoft', 'POC status',
+                 '2026-12-16T20:30:00Z', '2026-12-16T21:00:00Z', '2026-12-10 02:05:00')`
+      )
+      .run();
+
+    const before = db
+      .getCalendarSyncHealth(now)
+      .find((account) => account.email === "ed@example.com");
+    assert.equal(before.stale, true);
+    assert.equal(before.needsReconnect, false);
+    assert.equal(before.lastSuccessAt, Date.parse("2026-12-10T02:05:00.000Z"));
+
+    db.recordCalendarSyncOutcomes(
+      "microsoft",
+      [{ accountEmail: "ed@example.com", success: false, refreshFailed: true }],
+      now
+    );
+    const afterFailure = db
+      .getCalendarSyncHealth(now)
+      .find((account) => account.email === "ed@example.com");
+    assert.deepEqual(
+      { stale: afterFailure.stale, needsReconnect: afterFailure.needsReconnect },
+      { stale: true, needsReconnect: true }
+    );
+    assert.equal(
+      db.db
+        .prepare("SELECT access_token FROM microsoft_calendar_tokens WHERE microsoft_email = ?")
+        .get("ed@example.com").access_token,
+      "access-token"
+    );
+    assert.equal(
+      db.db.prepare("SELECT summary FROM calendar_events WHERE id = 'evt-poc'").get().summary,
+      "POC status"
+    );
+
+    const readStarted = performance.now();
+    for (let i = 0; i < 200; i++) db.getCalendarSyncHealth(now);
+    const readMs = performance.now() - readStarted;
+    const baselineStarted = performance.now();
+    for (let i = 0; i < 200; i++) db.getMicrosoftAccounts();
+    const baselineMs = performance.now() - baselineStarted;
+    const writeStarted = performance.now();
+    for (let i = 0; i < 200; i++) {
+      db.recordCalendarSyncOutcomes(
+        "microsoft",
+        [{ accountEmail: "ed@example.com", success: true, refreshFailed: false }],
+        now
+      );
+    }
+    const writeMs = performance.now() - writeStarted;
+    console.log(
+      `calendar sync health read x200 ${readMs.toFixed(2)}ms; account list x200 ${baselineMs.toFixed(2)}ms; status write x200 ${writeMs.toFixed(2)}ms`
+    );
+    const recovered = db
+      .getCalendarSyncHealth(now)
+      .find((account) => account.email === "ed@example.com");
+    assert.equal(recovered.stale, false);
+    assert.equal(recovered.needsReconnect, false);
+    assert.equal(
+      db.db.prepare("SELECT COUNT(*) AS n FROM calendar_events WHERE id = 'evt-poc'").get().n,
+      1
+    );
+  } finally {
+    db.db.close();
+  }
+});
